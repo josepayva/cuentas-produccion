@@ -1,6 +1,6 @@
 """Pruebas de la app con un Supabase simulado (tests/supabase-simulado.js).
 Uso: pip install playwright && playwright install chromium && python3 tests/probar.py [nombre_prueba ...]"""
-import asyncio, json, os, sys, pathlib
+import asyncio, re, json, os, sys, pathlib
 from playwright.async_api import async_playwright
 
 RAIZ = pathlib.Path(__file__).resolve().parent.parent
@@ -732,6 +732,59 @@ async def sin_descuentos(p):
     await pg.click('#sheet [data-a=cerrar]'); await pg.wait_for_timeout(200)
     await pg.click('.fab'); await pg.click('#sheet [data-a=nuevaCot]'); await pg.click('#sheet [data-tipo=boda]'); await pg.wait_for_timeout(300)
     comprobar(await pg.is_hidden('#srvesc'), 'la boda (precio fijo) no muestra la opción')
+    comprobar(not pg.errores, 'sin errores de JavaScript: ' + '; '.join(pg.errores))
+    await b.close()
+
+@prueba
+async def contrato(p):
+    import subprocess
+    pdftxt = lambda ruta: ' '.join(subprocess.run(['pdftotext', ruta, '-'], capture_output=True, text=True).stdout.split())
+    b, ctx, pg = await nueva(p)
+    comprobar(await pg.evaluate("numLetras(2500,'PEN')") == 'Dos Mil Quinientos con 00/100 Soles' and await pg.evaluate("numLetras(1000,'PEN')") == 'Un Mil con 00/100 Soles' and await pg.evaluate("numLetras(21350.5,'PEN')") == 'Veintiún Mil Trescientos Cincuenta con 50/100 Soles', 'montos en letras')
+    await pg.click('.fab'); await pg.click('#sheet [data-a=nuevaCot]'); await pg.click('#sheet [data-tipo=videoclip]'); await pg.wait_for_timeout(300)
+    await pg.fill('#ft', 'Videoclip Milly'); await pg.fill('#far', 'Muñequita Milly'); await pg.fill('#fc', 'Jaime Quispe Mamani'); await pg.fill('#fct', '990660277')
+    await pg.fill('#ff', '2026-11-25'); await pg.fill('#ffin', '2026-11-27'); await pg.fill('#ftn', 'Corazón herido'); await pg.fill('#fa', '1000')
+    await pg.click('#sheet form button[type=submit]'); await pg.wait_for_timeout(700)
+    await pg.click('#sheet [data-a=cerrar]'); await pg.wait_for_timeout(200)
+    await pg.click('.cqrow h3'); await pg.wait_for_timeout(300)
+    await pg.click('#sheet [data-a=aprobar]'); await pg.wait_for_timeout(400)
+    if await pg.locator('#sheet form').count():
+        await pg.click('#sheet form button[type=submit]'); await pg.wait_for_timeout(500)
+    await pg.click('#sheet [data-a=fContrato]'); await pg.wait_for_timeout(300)
+    comprobar(await pg.input_value('#k-fechas') == '25, 26 y 27 de Noviembre del año 2026' and await pg.input_value('#k-titulo') == 'Corazón herido' and await pg.input_value('#k-modelo') == 'videoclip', 'el contrato toma fechas, tema y modelo del trabajo')
+    comprobar('S/ 1,000.00 (Un Mil con 00/100 Soles) a la firma del presente contrato y S/ 1,500.00 (Un Mil Quinientos con 00/100 Soles) a la entrega' in (await pg.inner_text('.kvbox')).replace(chr(160),' '), 'forma de pago con montos en letras')
+    await pg.fill('#k-doc', '02542268'); await pg.fill('#k-direccion', 'Av. República Peruana 588'); await pg.fill('#k-ciudad', 'San Miguel'); await pg.fill('#k-duracionTema', '5:20')
+    async with pg.expect_download() as dl:
+        await pg.click('#sheet button[name=ir][value=pdf]')
+    await (await dl.value).save_as('/tmp/contrato1.pdf')
+    await pg.wait_for_timeout(500)
+    tp = pdftxt('/tmp/contrato1.pdf')
+    comprobar('CONTRATO DE PRODUCCIÓN DE VIDEO' in tp and 'JAIME QUISPE MAMANI' in tp and '02542268' in tp and 'San Miguel' in tp and '5:20 min' in tp, 'el PDF trae los datos del cliente')
+    comprobar('PRIMERO.-' in tp and 'NOVENO.-' in tp and '25, 26 y 27 de Noviembre del año 2026' in tp and 'S/ 2,500.00 (Dos Mil Quinientos con 00/100 Soles)' in tp and 'S/.' not in tp, 'cláusulas con fechas, montos y el símbolo S/')
+    comprobar('6 meses' in tp and 'Movistar 951515577' in tp and 'JOSÉ PAYVA HUMALLA' in tp, 'cláusula de cancelación, pie y firma')
+    pags = subprocess.run(['pdfinfo', '/tmp/contrato1.pdf'], capture_output=True, text=True).stdout
+    comprobar(re.search(r'Pages:\s+1\n', pags) is not None, 'entra en una sola hoja')
+    t = servidor(await estado(pg), 'trabajos')[0]
+    c = servidor(await estado(pg), 'clientes')[0]
+    comprobar(t['contrato']['num'].endswith('-C') and t['contrato']['generado'] and c.get('direccion') == 'Av. República Peruana 588' and c.get('doc') == '02542268', 'se guarda el contrato y los datos en la ficha del cliente: ' + str(c) + str(t.get('contrato'))[:200])
+    comprobar('generado el' in await pg.inner_text('#sheet .qcon'), 'el trabajo muestra el contrato generado')
+    await pg.click('#sheet [data-a=conFirmado]'); await pg.wait_for_timeout(400)
+    comprobar('firmado el' in await pg.inner_text('#sheet .qcon'), 'se puede marcar como firmado')
+    # sesión en vivo
+    await pg.click('#sheet [data-a=cerrar]'); await pg.wait_for_timeout(200)
+    await pg.click('.fab'); await pg.click('#sheet [data-a=nuevaCot]'); await pg.click('#sheet [data-tipo=envivo]'); await pg.wait_for_timeout(300)
+    await pg.fill('#ft', 'Sesión Dúo'); await pg.fill('#far', 'Dúo Ayacucho'); await pg.fill('#fc', 'Dúo Ayacucho'); await pg.fill('#ff', '2026-12-20'); await pg.fill('#fl', 'Estudio Lima')
+    await pg.click('#sheet form button[type=submit]'); await pg.wait_for_timeout(700)
+    await pg.click('#sheet [data-a=cerrar]'); await pg.wait_for_timeout(200)
+    await pg.click('.cqrow h3'); await pg.wait_for_timeout(300)
+    await pg.click('#sheet [data-a=fContrato]'); await pg.wait_for_timeout(300)
+    comprobar(await pg.input_value('#k-modelo') == 'envivo' and await pg.is_hidden('#k-duracionTema') and await pg.input_value('#k-lugar') == 'Estudio Lima', 'sesión en vivo usa su modelo')
+    async with pg.expect_download() as dl:
+        await pg.click('#sheet button[name=ir][value=pdf]')
+    await (await dl.value).save_as('/tmp/contrato2.pdf')
+    tp = pdftxt('/tmp/contrato2.pdf')
+    comprobar('SESIÓN EN VIVO' in tp and 'TEMAS A GRABAR' in tp and 'audio' in tp and '5 cámaras' in tp and 'DÉCIMO.-' in tp, 'el contrato de sesión en vivo trae audio del cliente y cámaras: ' + tp[:0])
+    await pg.click('#sheet [data-a=cerrar]') if await pg.locator('#sheet [data-a=cerrar]').count() else None
     comprobar(not pg.errores, 'sin errores de JavaScript: ' + '; '.join(pg.errores))
     await b.close()
 

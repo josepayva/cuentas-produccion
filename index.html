@@ -593,6 +593,8 @@ table.desg tr.aho td{color:var(--verde);font-weight:650;text-align:left;border:0
 .umin{display:flex;align-items:center;gap:8px;color:var(--mute);font-weight:600}.umin input{max-width:110px}
 .svrow .svdur{grid-column:1/-1;justify-content:flex-start}
 #srvesc[hidden]{display:none!important}
+.ksub{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:18px 0 2px}.kvbox{margin:14px 0 4px;padding:10px 12px;border:1px solid var(--line,rgba(255,255,255,.12));border-radius:12px;line-height:1.5;font-size:14px}.kvbox .hint{margin:6px 0 0}.kcl{margin-top:14px}.kcl summary{cursor:pointer;font-weight:600}.kcl textarea{font-size:13px;line-height:1.45}.qcon{margin:4px 0 0}
+#k-vc[hidden],#k-ev[hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -1225,11 +1227,13 @@ function dTrabajo(id){
  ${calBloque(t)}
  ${e==='cotizado'&&t.cot&&t.cot.valida?`<p class="hint qval">${cotVencida(t)?`<span class="red">La cotización venció el ${fd(t.cot.valida)}.</span> <button type="button" class="lnk" data-a="cotExtender" data-id="${id}">Extender ${num(S.aj.cotValidez)||5} días</button> · <button type="button" class="lnk" data-a="cotLiberar" data-id="${id}" data-c="1" data-cl="¿Liberar la fecha?">Liberar la fecha</button>`:`Válida hasta el ${fd(t.cot.valida)}.`}</p>`:''}
  ${e==='cotizado'&&cotLista(t)?`<p class="hint qenv">${cotEnviada(t)?`Enviada al cliente el ${fd(cotEnviada(t))}${diasDesde(cotEnviada(t))>=SEG_DIAS?' · <span class="red">sin respuesta</span>':''}. <button type="button" class="lnk" data-a="cotEnv" data-id="${id}">Quitar la marca</button>`:`Todavía no está marcada como enviada. <button type="button" class="lnk" data-a="cotEnv" data-id="${id}">Ya la envié</button>`}</p>`:''}
+ ${t.contrato&&t.contrato.generado?`<p class="hint qcon">Contrato ${esc(t.contrato.num||'')} generado el ${fd(t.contrato.generado)}${t.contrato.firmado?` · <b>firmado el ${fd(t.contrato.firmado)}</b>. <button type="button" class="lnk" data-a="conFirmado" data-id="${id}">Quitar la marca</button>`:`. <button type="button" class="lnk" data-a="conFirmado" data-id="${id}">Ya está firmado</button>`}</p>`:''}
  <div class="acts">
   ${e==='cotizado'?`<button class="btn pri" data-a="aprobar" data-id="${id}">${ic('check')}Cotización aprobada</button>${cotLista(t)?`<button class="btn" data-a="cotWa" data-id="${id}">${ic('wa')}Enviar cotización ${esc(t.cot.num||'')}</button><button class="btn" data-a="cotPdf" data-id="${id}">${ic('list')}PDF</button><button class="btn" data-a="fCot" data-id="${id}">${ic('edit')}Editar cotización</button>`:`<button class="btn" data-a="fCot" data-id="${id}">${ic('list')}Armar cotización</button>`}`:e==='cancelado'?'':cotLista(t)?`<button class="btn" data-a="cotPdf" data-id="${id}">${ic('list')}Cotización ${esc(t.cot.num||'')}</button><button class="btn" data-a="fCot" data-id="${id}">${ic('edit')}Editar cotización</button>`:`<button class="btn" data-a="fCot" data-id="${id}">${ic('list')}Cotización PDF</button>`}
   ${sal>0&&cuenta(t)?`<button class="btn pri" data-a="pago" data-id="${id}">${ic('cash')}Registrar pago</button>`:e==='cotizado'&&num(t.total)>0?`<button class="btn" data-a="pago" data-id="${id}">${ic('cash')}Registrar adelanto (confirma el trabajo)</button>`:''}
   ${tel&&sal>0&&cuenta(t)?`<a class="btn" href="${esc(waT(t))}" target="_blank" rel="noopener">${ic('wa')}${nx&&nx.tipo==='adelanto'?'Pedir adelanto por WhatsApp':nx&&nx.tipo==='entrega'?'Cobrar por WhatsApp':'Recordar por WhatsApp'}</a>`:''}
   ${['produccion','cotizado'].includes(t.estadoProd)?`<button class="btn" data-a="entregar" data-id="${id}">${ic('check')}Marcar entregado hoy</button>`:''}
+  ${e!=='cancelado'&&t.cot&&(t.cot.modo==='modelo'||t.cot.modo==='paquete')?`<button class="btn${e!=='cotizado'&&!(t.contrato&&t.contrato.generado)?' pri':''}" data-a="fContrato" data-id="${id}">${ic('edit')}${t.contrato&&t.contrato.generado?'Contrato':'Hacer contrato'}</button>`:''}
   <button class="btn" data-a="copiarT" data-id="${id}">${ic('copy')}Copiar estado de cuenta</button><button class="btn" data-a="estadoPdf" data-id="${id}">${ic('gift')}Estado de cuenta PDF</button>
  </div>
  ${c&&c.telefono?'':`<p class="hint">Agrega el celular del cliente para enviarle recordatorios por WhatsApp.</p>`}
@@ -2333,7 +2337,201 @@ function fCatalogo(){
  }});
 }
 
-/* ---------- PDF ---------- */
+/* ---------- contratos ---------- */
+const ORD=['PRIMERO','SEGUNDO','TERCERO','CUARTO','QUINTO','SEXTO','SÉPTIMO','OCTAVO','NOVENO','DÉCIMO','UNDÉCIMO','DUODÉCIMO','DECIMOTERCERO','DECIMOCUARTO','DECIMOQUINTO'];
+const CL_COMUNES={
+ gastos:'EL CLIENTE está obligado a asumir los gastos y brindar todas las facilidades a efectos que eMotion Studios pueda realizar la Producción (movilidad, alimentación, hospedaje, etc.), previas coordinaciones.',
+ criterio:'eMotion Studios realizará la Edición y Post – Producción de acuerdo a sus criterios creativos y técnicos y a sugerencias iniciales de EL CLIENTE, quien no podrá solicitar cambios sustanciales una vez entregado EL PRODUCTO FINAL. Todo lo contrario, estará sujeto a un nuevo contrato, eMotion Studios garantiza al CLIENTE que los contenidos visuales son absolutamente originales y que cuentan con la totalidad de los derechos de propiedad intelectual sobre los mismos, garantizándose que tanto éstos, como las herramientas con las que han sido desarrollados no vulneran ninguna normativa, contrato, derecho, interés o propiedad de terceros.',
+ propiedad:'EL PRODUCTO FINAL es propiedad exclusiva de EL CLIENTE, sin embargo cede el derecho de uso no comercial a eMotion Studios.',
+ controversia:'Para efectos de cualquier controversia que se genere con motivo de la celebración y ejecución de este contrato, las partes se someten a las competencias legales respectivamente.',
+ monto:'El monto que pagará EL CLIENTE en calidad de contraprestación por el servicio brindado es **{monto}**; cantidad que será cancelada en dinero, en la forma y oportunidad a que se refiere la cláusula siguiente.',
+ pago:'La forma de pago será de {pago}.',
+ cancelacion:'Si EL CLIENTE cancela la Producción, los montos entregados no serán devueltos; sin embargo, quedarán a cuenta de EL CLIENTE y podrán ser utilizados en otro servicio de eMotion Studios dentro de los **{meses} meses** siguientes a la fecha de cancelación. Vencido dicho plazo sin haber sido utilizados, quedarán a favor de eMotion Studios.'
+};
+const CIERRE_DEF='Los honorarios, especificaciones y condiciones detalladas anteriormente quedan aceptadas. eMotion Studios está autorizado para empezar a trabajar en la forma propuesta, el pago se efectuará como se ha indicado anteriormente.';
+const CONTRATO_DEF={representante:'JOSÉ PAYVA HUMALLA',cargo:'Representante eMotion Studios',meses:6,
+ pie:'Movistar: 951515577\nTeléfono: 051 322816\n\nUrb. Rinconada III Etapa D-26\nJuliaca - Perú\nemotionstudios@outlook.com',
+ modelos:{
+  videoclip:{nombre:'Videoclip',titulo:'CONTRATO DE PRODUCCIÓN DE VIDEO',intro:'El propósito de este documento es establecer un contrato para la Producción de {servicio}.',
+   clausulas:['En virtud del presente contrato eMotion Studios se compromete a realizar la Producción de {servicio} en calidad **{calidad}** a **{artista}** en {lugar}, la fecha de grabación será **{fechas}**, posteriormente Editarlo y Post – Producirlo, debiendo entregar un PRODUCTO FINAL en formato Digital a EL CLIENTE, llevando el logo de eMotion Studios en los videoclips y/o en portada de discos.',
+    'eMotion Studios se compromete a entregar EL PRODUCTO FINAL en un lapso de {entrega} días calendario una vez terminada la grabación. Plazo que pudiera ser prorrogado si EL CLIENTE incumple en entregar el material necesario para la Edición y/o Post – Producción, eximiendo por los retrasos de penalidades y/o responsabilidades contractuales a eMotion Studios.',
+    CL_COMUNES.gastos,CL_COMUNES.criterio,CL_COMUNES.propiedad,CL_COMUNES.controversia,CL_COMUNES.monto,CL_COMUNES.pago,CL_COMUNES.cancelacion].join('\n\n'),cierre:CIERRE_DEF},
+  envivo:{nombre:'Sesión en vivo',titulo:'CONTRATO DE PRODUCCIÓN DE SESIÓN EN VIVO',intro:'El propósito de este documento es establecer un contrato para la Producción de {servicio}.',
+   clausulas:['En virtud del presente contrato eMotion Studios se compromete a realizar la Producción de {servicio}, registrada con **{camaras}** en calidad **{calidad}**, a **{artista}** en {lugar}, la fecha de grabación será **{fechas}**; posteriormente Editarla y Post – Producirla, debiendo entregar un PRODUCTO FINAL en formato Digital a EL CLIENTE, llevando el logo de eMotion Studios en los videos y/o en portada de discos.',
+    'El audio de los temas (grabación y mezcla) será entregado por EL CLIENTE en formato digital de alta calidad, para su sincronización con el video. eMotion Studios no realiza la grabación ni la mezcla del audio y no se responsabiliza por su calidad. El plazo de entrega del PRODUCTO FINAL se contará desde la recepción del audio.',
+    'eMotion Studios se compromete a entregar EL PRODUCTO FINAL en un lapso de {entrega} días calendario una vez terminada la grabación y recibido el audio. Plazo que pudiera ser prorrogado si EL CLIENTE incumple en entregar el material necesario para la Edición y/o Post – Producción, eximiendo por los retrasos de penalidades y/o responsabilidades contractuales a eMotion Studios.',
+    CL_COMUNES.gastos,CL_COMUNES.criterio,CL_COMUNES.propiedad,CL_COMUNES.controversia,CL_COMUNES.monto,CL_COMUNES.pago,CL_COMUNES.cancelacion].join('\n\n'),cierre:CIERRE_DEF}
+ }};
+const cfgCon=()=>{const c=S.aj.contrato||{};return {...CONTRATO_DEF,...c,modelos:{videoclip:{...CONTRATO_DEF.modelos.videoclip,...((c.modelos||{}).videoclip||{})},envivo:{...CONTRATO_DEF.modelos.envivo,...((c.modelos||{}).envivo||{})}}}};
+// Números en letras, como en el contrato: "Dos Mil Quinientos con 00/100 Soles"
+function numLetras(n,mon){
+ const U=['','Uno','Dos','Tres','Cuatro','Cinco','Seis','Siete','Ocho','Nueve','Diez','Once','Doce','Trece','Catorce','Quince','Dieciséis','Diecisiete','Dieciocho','Diecinueve','Veinte','Veintiuno','Veintidós','Veintitrés','Veinticuatro','Veinticinco','Veintiséis','Veintisiete','Veintiocho','Veintinueve'];
+ const D=['','','','Treinta','Cuarenta','Cincuenta','Sesenta','Setenta','Ochenta','Noventa'],C=['','Ciento','Doscientos','Trescientos','Cuatrocientos','Quinientos','Seiscientos','Setecientos','Ochocientos','Novecientos'];
+ const cien=x=>{if(x===100)return'Cien';const r=x%100,dd=r<30?U[r]:D[Math.floor(r/10)]+(r%10?' y '+U[r%10]:'');return [C[Math.floor(x/100)],dd].filter(Boolean).join(' ')};
+ const apo=s=>s.replace(/Veintiuno$/,'Veintiún').replace(/Uno$/,'Un');
+ const v=Math.round(Math.abs(num(n))*100),e=Math.floor(v/100),c=v%100,mi=Math.floor(e/1e6),k=Math.floor(e%1e6/1000),r=e%1000;
+ const p=[];if(mi)p.push(mi===1?'Un Millón':apo(cien(mi))+' Millones');if(k)p.push(k===1?'Un Mil':apo(cien(k))+' Mil');if(r)p.push(cien(r));
+ return (p.join(' ')||'Cero')+' con '+String(c).padStart(2,'0')+'/100 '+(mon==='USD'?'Dólares Americanos':mon==='EUR'?'Euros':'Soles');
+}
+const montoLetras=(x,m)=>fmtR(r2(num(x)),m)+' ('+numLetras(x,m)+')';
+const capM=i=>MESL[i].charAt(0).toUpperCase()+MESL[i].slice(1);
+const listaY=a=>a.length<2?(a[0]||''):a.slice(0,-1).join(', ')+' y '+a[a.length-1];
+// "25, 26 y 27 de Noviembre del año 2026"
+function fechasLetras(t){
+ const fs=[...new Set(diasRodaje(t).map(d=>d.fecha))].sort();if(!fs.length)return '';
+ const g=[];for(const f of fs){const [y,m,d]=f.split('-').map(Number),u=g[g.length-1];if(u&&u.y===y&&u.m===m)u.d.push(d);else g.push({y,m,d:[d]})}
+ const anios=[...new Set(g.map(x=>x.y))];
+ return anios.map(y=>listaY(g.filter(x=>x.y===y).map(x=>listaY(x.d.map(String))+' de '+capM(x.m-1)))+' del año '+y).join(' y ');
+}
+const fechaContrato=f=>{const [y,m,d]=(f||hoy()).split('-').map(Number);return d+' de '+MESL[m-1]+' de '+y};
+const modeloContrato=t=>{const c=t.cot||{},ps=c.modo==='paquete'?(c.partes||[]):[c];return ps.some(p=>p.modelo==='videoclip')||!ps.some(p=>p.modelo==='envivo')?'videoclip':'envivo'};
+function servicioContrato(t){const c=t.cot||{},ps=c.modo==='paquete'?(c.partes||[]):c.modo==='modelo'?[c]:[];
+ const tx=ps.map(p=>{const n=Math.max(1,parseInt(p.cantidad,10)||1);
+  if(p.modelo==='videoclip')return String(n).padStart(2,'0')+(n===1?' Video Musical':' Videos Musicales');
+  if(p.modelo==='envivo')return 'una Sesión en Vivo de '+n+(n===1?' canción':' canciones');
+  return (p.precioModo==='porTema'?String(n).padStart(2,'0')+' ':'')+(String(p.titulo||'servicio').split(/\s[–-]\s/)[0])});
+ return listaY(tx)||'01 Video Musical'}
+const entregaDias=t=>{const c=t.cot||{},ps=c.modo==='paquete'?(c.partes||[]):[c];for(const p of ps){const m=String(p.entrega||'').match(/(\d+)\s*d/i);if(m)return m[1]}return '15'};
+const camarasContrato=t=>{const c=t.cot||{},ps=c.modo==='paquete'?(c.partes||[]):[c],p=ps.find(x=>x.camaras!=null);const n=p?Math.max(1,parseInt(p.camaras,10)||1):0;return n?n+(n===1?' cámara':' cámaras'):''};
+const cancionesContrato=t=>{const c=t.cot||{},ps=c.modo==='paquete'?(c.partes||[]):[c],p=ps.find(x=>x.modelo==='envivo');const n=p?Math.max(1,parseInt(p.cantidad,10)||1):Math.max(1,parseInt(t.temas,10)||1);return n+(n===1?' canción':' canciones')};
+// Forma de pago a partir del adelanto o del plan de cuotas del trabajo
+function pagosContrato(t){
+ const m=t.moneda||'PEN',tot=r2(num(t.total));let L=[];
+ if(t.modoPago==='plan'&&(t.cuotas||[]).length)L=t.cuotas.filter(c=>num(c.monto)>0).map((c,i)=>({monto:num(c.monto),cuando:i===0&&!c.fecha||/adelanto|separ|firma/i.test(c.concepto||'')?'a la firma del presente contrato':c.fecha?'el '+fechaContrato(c.fecha):'en la fecha coordinada'}));
+ else if(num(t.adelantoReq)>0)L=[{monto:Math.min(num(t.adelantoReq),tot),cuando:'a la firma del presente contrato'}];
+ else{const p=((t.cot||{}).pago||[]).map(x=>String(x).match(/^(\d+(?:[.,]\d+)?)\s*%/)).find(Boolean);if(p&&num(p[1])<100)L=[{monto:r2(tot*num(p[1])/100),cuando:'a la firma del presente contrato'}]}
+ const usado=r2(L.reduce((a,x)=>a+x.monto,0)),fin=r2(tot-usado);if(fin>0.004||!L.length)L.push({monto:Math.max(0,fin),cuando:'a la entrega del PRODUCTO FINAL'});
+ return listaY(L.map(x=>'**'+montoLetras(x.monto,m)+'** '+x.cuando));
+}
+function datosContrato(t){
+ const c=cli(t.clienteId)||{},k=t.contrato||{},kc=k.cli||{},mod=k.modelo||modeloContrato(t);
+ return {num:k.num||((t.cot&&t.cot.num)?t.cot.num+'-C':''),fecha:k.fecha||hoy(),modelo:mod,
+  cli:{nombre:kc.nombre??(c.nombre||''),doc:kc.doc??(c.doc||''),direccion:kc.direccion??(c.direccion||''),ciudad:kc.ciudad??(c.ciudad||''),pais:kc.pais??(c.pais||'Perú'),telefono:kc.telefono??(c.telefono||''),email:kc.email??(c.email||'')},
+  artista:k.artista??(nomArt(t)||''),titulo:k.titulo??(t.temasNom||''),duracionTema:k.duracionTema||'',calidad:k.calidad||'4K',
+  lugar:k.lugar??(t.lugar||'las locaciones previamente coordinadas con EL CLIENTE'),fechas:k.fechas??fechasLetras(t),entrega:k.entrega||entregaDias(t),
+  clausulas:k.clausulas||'',cierre:k.cierre||''};
+}
+function textosContrato(t,dt){
+ const cfg=cfgCon(),md=cfg.modelos[dt.modelo]||cfg.modelos.videoclip,m=t.moneda||'PEN';
+ const V={servicio:servicioContrato(t),calidad:dt.calidad||'4K',artista:String(dt.artista||'').toUpperCase(),lugar:dt.lugar||'las locaciones previamente coordinadas con EL CLIENTE',
+  fechas:dt.fechas?'el '+dt.fechas:'la que coordinen las partes',entrega:dt.entrega||'15',monto:montoLetras(t.total,m),pago:pagosContrato(t),meses:String(cfg.meses||6),
+  camaras:camarasContrato(t)||'las cámaras acordadas',canciones:cancionesContrato(t),cliente:String(dt.cli.nombre||'').toUpperCase()};
+ const pon=s=>String(s||'').replace(/\{(\w+)\}/g,(a,k)=>V[k]!=null?V[k]:a);
+ const cl=String(dt.clausulas||md.clausulas).split(/\n\s*\n/).map(x=>x.trim()).filter(Boolean).map((x,i)=>'**'+(ORD[i]||(i+1)+'.º')+'.-** '+pon(x));
+ return {titulo:md.titulo,intro:pon(md.intro),clausulas:cl,cierre:pon(dt.cierre||md.cierre),V};
+}
+let membreteData=null;
+function cargarMembrete(){if(membreteData)return membreteData;membreteData=fetch('icons/membrete.jpg').then(r=>{if(!r.ok)throw 0;return r.blob()}).then(b=>new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=rej;fr.readAsDataURL(b)})).catch(e=>{membreteData=null;throw e});return membreteData}
+async function pdfContrato(t,dt){
+ let J;try{J=await cargarPdf()}catch(e){toast('No se pudo preparar el PDF. Revisa tu conexión.');return null}
+ let bg=null;try{bg=await cargarMembrete()}catch(e){}
+ const d=new J({unit:'mm',format:'a4',compress:true}),cfg=cfgCon(),T=textosContrato(t,dt);
+ const X0=20,W=170,TOPE=258,TINTA=[34,38,50],SUAVE=[120,126,138];
+ const fondo=()=>{if(bg){try{d.addImage(bg,'JPEG',0,0,210,297,'membrete','FAST')}catch(e){}}pie()};
+ const pie=()=>{const ls=String(cfg.pie||'').split('\n'),lh=3.75;let y=288-(ls.length-1)*lh;d.setFontSize(8.5);
+  for(const l of ls){if(l.trim()){const i=l.indexOf(':');
+   if(i>0&&!/@|www/i.test(l)){const a=pdfTxt(l.slice(0,i).trim()),b=pdfTxt(l.slice(i+1).trim());d.setFont('helvetica','normal');d.setTextColor(...SUAVE);d.text(a,144.5,y);const w=d.getTextWidth(a)+1.4;d.setFont('helvetica','bold');d.setTextColor(...TINTA);d.text(b,144.5+w,y)}
+   else{const ligero=/@|www/i.test(l);d.setFont('helvetica',ligero?'normal':'bold');d.setTextColor(...(ligero?SUAVE:TINTA));d.text(pdfTxt(l.trim()),144.5,y)}}y+=lh}};
+ // Texto con **negritas**, justificado
+ const partir=s=>{const ws=[];let w=[],b=false,cur='';const cerrar=()=>{if(cur){w.push({t:cur,b});cur=''}};
+  const tx=pdfTxt(s);for(let i=0;i<tx.length;i++){if(tx[i]==='*'&&tx[i+1]==='*'){cerrar();b=!b;i++;continue}if(tx[i]==='\u00a0'){cur+=' ';continue}if(/\s/.test(tx[i])){cerrar();if(w.length){ws.push(w);w=[]}continue}cur+=tx[i]}cerrar();if(w.length)ws.push(w);return ws};
+ const ancho=(w,fs)=>{d.setFontSize(fs);return w.reduce((a,p)=>{d.setFont('helvetica',p.b?'bold':'normal');return a+d.getTextWidth(p.t)},0)};
+ let y=0,fs=9;
+ const parrafo=(s,{x=X0,w=W,f=fs,just=true,seco=false,color=TINTA}={})=>{const ws=partir(s),lh=f*0.3528*1.32;d.setFontSize(f);d.setFont('helvetica','normal');const sp=d.getTextWidth(' ');
+  const lineas=[];let ln=[],lw=0;for(const wd of ws){const a=ancho(wd,f);if(ln.length&&lw+sp+a>w){lineas.push({ln,lw});ln=[];lw=0}lw+=(ln.length?sp:0)+a;ln.push({wd,a})}if(ln.length)lineas.push({ln,lw,ult:1});
+  for(const L of lineas){if(!seco){if(y>TOPE){d.addPage();fondo();y=50}let cx=x;const gap=just&&!L.ult&&L.ln.length>1?(w-L.ln.reduce((a,q)=>a+q.a,0))/(L.ln.length-1):sp;
+   for(const q of L.ln){for(const p of q.wd){d.setFont('helvetica',p.b?'bold':'normal');d.setTextColor(...color);d.text(p.t,cx,y);cx+=d.getTextWidth(p.t)}cx+=gap-(0)}}y+=lh}return lineas.length};
+ const celda=(lab,val,x,w,f)=>{const s='**'+lab+':** '+(val||'');const y0=y;parrafo(s,{x,w,f,just:false});const h=y-y0;y=y0;return h};
+ const cab=(f,seco)=>{const c=dt.cli,doc=String(c.doc||'').replace(/\D/g,''),lab=doc.length===11?'R.U.C.':'D.N.I.';
+  const filas=[[['CLIENTE',String(c.nombre||'').toUpperCase(),80],[lab,c.doc,40],['FECHA',fechaContrato(dt.fecha),50]],[['DIRECCIÓN',c.direccion,80],['CIUDAD',c.ciudad,40],['PAÍS',String(c.pais||'Perú').toUpperCase(),50]],[['TELÉFONO',c.telefono,80],['E-MAIL',c.email,90]],[['ARTISTA',String(dt.artista||'').toUpperCase(),170]],
+   dt.modelo==='envivo'?[['TEMAS A GRABAR',T.V.canciones+(dt.titulo?': '+dt.titulo:''),170]]:[['TÍTULO DEL TEMA',dt.titulo,120],['DURACIÓN',dt.duracionTema?dt.duracionTema+(/min/i.test(dt.duracionTema)?'':' min'):'',50]]];
+  for(const fl of filas){let x=X0+2,h=0;for(const [l,v,w] of fl){if(seco){const y0=y;parrafo('**'+l+':** '+(v||''),{x,w:w-3,f,just:false,seco:true});h=Math.max(h,y-y0);y=y0}else h=Math.max(h,celda(l,v,x,w-3,f));x+=w}y+=h+0.6}};
+ const firmas=f=>{const yl=y+16;d.setDrawColor(...TINTA);d.setLineWidth(0.25);d.line(28,yl,92,yl);d.line(118,yl,182,yl);d.setFontSize(f);d.setFont('helvetica','bold');d.setTextColor(...TINTA);
+  d.text(pdfTxt(cfg.representante||''),60,yl+4.5,{align:'center'});d.text(pdfTxt(String(dt.cli.nombre||'').toUpperCase()),150,yl+4.5,{align:'center'});d.setFont('helvetica','normal');d.setTextColor(...SUAVE);
+  d.text(pdfTxt(cfg.cargo||''),60,yl+9,{align:'center'});d.text('CLIENTE',150,yl+9,{align:'center'});y=yl+10};
+ const todo=(f,seco)=>{fs=f;y=50;
+  if(!seco){d.setFont('helvetica','normal');d.setFontSize(14);d.setTextColor(...TINTA);d.text(pdfTxt(T.titulo),X0,y);if(dt.num){d.setFontSize(8.5);d.setTextColor(...SUAVE);d.text(pdfTxt('N.º '+dt.num),X0+W,y,{align:'right'})}}
+  y+=6;parrafo(T.intro,{f,seco});y+=2.5;cab(f,seco);y+=2.5;
+  if(!seco){d.setFont('helvetica','normal');d.setFontSize(f+1.5);d.setTextColor(...TINTA);d.text('Términos / Condiciones',X0,y)}y+=f*0.3528*1.9;
+  for(const c of T.clausulas){parrafo(c,{f,seco});y+=0.9}y+=1.5;parrafo(T.cierre,{f,seco});return y};
+ // El tamaño de letra más grande que entra en una hoja (con las firmas)
+ let f=9.5;while(f>7.75&&todo(f,true)+26>TOPE)f-=0.25;if(f<=7.75)f=9;
+ fondo();todo(f,false);if(y+26>TOPE){d.addPage();fondo();y=50}firmas(f);
+ const nom=(dt.num||'contrato')+'-'+String(t.titulo||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^\w]+/g,'-').replace(/^-|-$/g,'').slice(0,40).toLowerCase()+'.pdf';
+ return {blob:d.output('blob'),nombre:nom,paginas:d.getNumberOfPages(),letra:f};
+}
+// Formulario "Datos del contrato"
+function fContrato(id){
+ const t=S.trabajos.find(x=>x.id===id);if(!t)return;
+ const dt=datosContrato(t),cfg=cfgCon(),c=cli(t.clienteId);
+ const inp=(n,l,v,ex='')=>`<div><label for="k-${n}">${l}</label><input id="k-${n}" name="${n}" value="${esc(v||'')}"${ex}></div>`;
+ abrir(cab('Datos del contrato',esc(t.titulo))+`<form novalidate>
+  <p class="hint">Revisa los datos; lo que falte sale en blanco en el contrato para llenarlo a mano.</p>
+  <h3 class="ksub">Cliente</h3>
+  ${inp('nombre','Nombre',dt.cli.nombre)}
+  <div class="g2">${inp('doc','D.N.I. / R.U.C.',dt.cli.doc,' inputmode="numeric"')}${inp('telefono','Teléfono',dt.cli.telefono,' type="tel"')}</div>
+  ${inp('direccion','Dirección',dt.cli.direccion)}
+  <div class="g2">${inp('ciudad','Ciudad / distrito',dt.cli.ciudad)}${inp('pais','País',dt.cli.pais)}</div>
+  ${inp('email','Correo',dt.cli.email,' type="email"')}
+  ${c?`<label class="chk"><input type="checkbox" name="aFicha" checked> Guardar estos datos en la ficha del cliente</label>`:''}
+  <h3 class="ksub">Trabajo</h3>
+  <div class="g2"><div><label for="k-modelo">Modelo de contrato</label><select id="k-modelo" name="modelo">${Object.entries(cfg.modelos).map(([k,m])=>`<option value="${k}"${k===dt.modelo?' selected':''}>${esc(m.nombre)}</option>`).join('')}</select></div>${inp('fecha','Fecha del contrato',dt.fecha,' type="date"')}</div>
+  ${inp('artista','Artista',dt.artista)}
+  <div class="g2" id="k-vc">${inp('titulo','Título del tema',dt.titulo)}${inp('duracionTema','Duración del tema',dt.duracionTema,' placeholder="5:20"')}</div>
+  <div id="k-ev">${inp('temasEv','Temas a grabar (nombres)',dt.titulo,' placeholder="Opcional"')}</div>
+  <div class="g2">${inp('calidad','Calidad',dt.calidad)}${inp('entrega','Entrega (días calendario)',dt.entrega,' inputmode="numeric"')}</div>
+  ${inp('lugar','Lugar de grabación',dt.lugar)}
+  ${inp('fechas','Fechas de grabación',dt.fechas,' placeholder="25, 26 y 27 de Noviembre del año 2026"')}
+  <div class="kvbox"><b>Monto:</b> ${esc(montoLetras(t.total,t.moneda||'PEN'))}<br><b>Forma de pago:</b> ${esc(pagosContrato(t).replace(/\*\*/g,''))}<p class="hint">El monto y el adelanto (o el plan de cuotas) se cambian en el trabajo.</p></div>
+  <details class="kcl"><summary>Cláusulas de este contrato</summary><p class="hint">Cada párrafo es una cláusula; la numeración (PRIMERO, SEGUNDO…) se pone sola. Lo que cambies aquí solo vale para este contrato. Entre ** ** va en negrita.</p>
+   <textarea name="clausulas" id="k-cl" rows="14">${esc(dt.clausulas||(cfg.modelos[dt.modelo]||cfg.modelos.videoclip).clausulas)}</textarea><button type="button" class="lnk" id="k-rest">Volver al texto del modelo</button></details>
+  <p class="err" id="kerr"></p>
+  <div class="acts"><button class="btn pri" type="submit" name="ir" value="pdf">${ic('list')}Descargar PDF para imprimir</button><button class="btn" type="submit" name="ir" value="">Guardar</button><button class="btn" type="button" data-a="verT" data-id="${id}">Cancelar</button></div></form>`,{mount:s=>{
+  const sel=s.querySelector('#k-modelo'),cl=s.querySelector('#k-cl');let clTocado=!!dt.clausulas;
+  const modo=()=>{const ev=sel.value==='envivo';s.querySelector('#k-vc').hidden=ev;s.querySelector('#k-ev').hidden=!ev};modo();
+  cl.addEventListener('input',()=>{clTocado=true});
+  sel.addEventListener('change',()=>{modo();if(!clTocado)cl.value=(cfg.modelos[sel.value]||cfg.modelos.videoclip).clausulas});
+  s.querySelector('#k-rest').addEventListener('click',()=>{cl.value=(cfg.modelos[sel.value]||cfg.modelos.videoclip).clausulas;clTocado=false});
+  s.querySelector('form').addEventListener('submit',async e=>{e.preventDefault();const F=new FormData(e.target),g=k=>String(F.get(k)||'').trim(),ir=e.submitter&&e.submitter.value;
+   const mod=g('modelo')||'videoclip',base=(cfg.modelos[mod]||cfg.modelos.videoclip).clausulas,txt=String(F.get('clausulas')||'').trim();
+   const k={...(t.contrato||{}),num:dt.num,fecha:g('fecha')||hoy(),modelo:mod,cli:{nombre:g('nombre'),doc:g('doc'),direccion:g('direccion'),ciudad:g('ciudad'),pais:g('pais'),telefono:g('telefono'),email:g('email')},
+    artista:g('artista'),titulo:mod==='envivo'?g('temasEv'):g('titulo'),duracionTema:g('duracionTema'),calidad:g('calidad')||'4K',lugar:g('lugar'),fechas:g('fechas'),entrega:g('entrega').replace(/\D/g,'')||'15',
+    clausulas:clTocado&&txt&&txt!==base.trim()?txt:''};
+   if(!k.num&&t.cot){const cn=sigNumCot();await mutT(id,x=>{x.cot={...x.cot,num:x.cot.num||cn,emitida:x.cot.emitida||hoy()}}).catch(()=>{});const t2=S.trabajos.find(x=>x.id===id);k.num=((t2&&t2.cot&&t2.cot.num)||cn)+'-C'}
+   if(c&&F.has('aFicha')){const n={...c};for(const x of ['doc','direccion','ciudad','pais','telefono','email'])if(k.cli[x])n[x]=k.cli[x];n.mod=Date.now();guardar('clientes',n).catch(()=>{})}
+   if(ir==='pdf'){const dl=window.claude&&window.claude.use?await window.claude.use('downloads').catch(()=>null):null;if(!dl){toast('Aquí no se pueden descargar archivos.');return}
+    toast('Preparando contrato…');const tt={...(S.trabajos.find(x=>x.id===id)||t),contrato:k};const r=await pdfContrato(tt,datosContrato(tt));if(!r)return;k.generado=hoy();
+    await mutT(id,x=>{x.contrato=k}).catch(()=>{});
+    try{await dl.save({filename:r.nombre,data:r.blob});toast('Contrato listo para imprimir'+(r.paginas>1?' ('+r.paginas+' hojas).':'.'))}catch(er){if(!(er&&er.code==='declined'))toast('No se pudo guardar el PDF aquí.')}
+    verT(id);return}
+   await mutT(id,x=>{x.contrato=k}).catch(()=>{});toast('Datos del contrato guardados.');verT(id)});
+ }});
+}
+// Ajustes → Contratos
+function fContratos(){
+ const cfg=cfgCon();
+ abrir(cab('Contratos')+`<form novalidate>
+  <div class="g2"><div><label for="kc-r">Representante (firma)</label><input id="kc-r" name="representante" value="${esc(cfg.representante)}"></div><div><label for="kc-c">Cargo</label><input id="kc-c" name="cargo" value="${esc(cfg.cargo)}"></div></div>
+  <label for="kc-m">Si el cliente cancela, lo pagado queda a cuenta por (meses)</label><input id="kc-m" name="meses" inputmode="numeric" value="${esc(cfg.meses)}">
+  <label for="kc-p">Pie de página (datos de contacto)</label><textarea id="kc-p" name="pie" rows="7">${esc(cfg.pie)}</textarea>
+  <p class="hint">Una línea por dato. "Etiqueta: valor" sale con el valor en negrita; una línea en blanco deja espacio.</p>
+  <h3 class="ksub">Modelos</h3>
+  <div class="acts" style="margin:4px 0 10px">${Object.entries(cfg.modelos).map(([k,m])=>`<button type="button" class="btn" data-a="conModelo" data-id="${k}">${esc(m.nombre)}</button>`).join('')}</div>
+  <div class="acts"><button class="btn pri" type="submit">Guardar</button><button class="btn" type="button" data-a="ajustes">Volver</button></div></form>`,{mount:s=>s.querySelector('form').addEventListener('submit',e=>{e.preventDefault();const F=new FormData(e.target);
+  S.aj={...S.aj,contrato:{...(S.aj.contrato||{}),representante:String(F.get('representante')||'').trim(),cargo:String(F.get('cargo')||'').trim(),meses:Math.max(1,parseInt(F.get('meses'),10)||6),pie:String(F.get('pie')||'').replace(/\s+$/,'')}};guardarAj();toast('Contratos guardados.');fContratos()})});
+}
+function fConModelo(k){
+ const cfg=cfgCon(),m=cfg.modelos[k];if(!m)return;
+ abrir(cab('Modelo de contrato',esc(m.nombre))+`<form novalidate>
+  <label for="km-t">Título</label><input id="km-t" name="titulo" value="${esc(m.titulo)}">
+  <label for="km-i">Propósito</label><textarea id="km-i" name="intro" rows="2">${esc(m.intro)}</textarea>
+  <label for="km-c">Cláusulas</label><textarea id="km-c" name="clausulas" rows="18">${esc(m.clausulas)}</textarea>
+  <p class="hint">Cada párrafo es una cláusula (sepáralas con una línea en blanco); PRIMERO, SEGUNDO… se ponen solos. Entre ** ** va en negrita. Datos que se llenan solos: {servicio}, {artista}, {calidad}, {lugar}, {fechas}, {entrega}, {monto}, {pago}, {camaras}, {canciones}, {meses}, {cliente}.</p>
+  <label for="km-z">Texto final (antes de las firmas)</label><textarea id="km-z" name="cierre" rows="3">${esc(m.cierre)}</textarea>
+  <div class="acts"><button class="btn pri" type="submit">Guardar modelo</button><button class="btn" type="button" data-a="conRestaurar" data-id="${k}" data-c="1" data-cl="¿Volver al texto original?">Restaurar texto original</button><button class="btn" type="button" data-a="contratos">Volver</button></div></form>`,{mount:s=>s.querySelector('form').addEventListener('submit',e=>{e.preventDefault();const F=new FormData(e.target),c=S.aj.contrato||{};
+  S.aj={...S.aj,contrato:{...c,modelos:{...(c.modelos||{}),[k]:{titulo:String(F.get('titulo')||'').trim(),intro:String(F.get('intro')||'').trim(),clausulas:String(F.get('clausulas')||'').trim(),cierre:String(F.get('cierre')||'').trim()}}}};guardarAj();toast('Modelo guardado.');fContratos()})});
+}
+/* ---------- PDF de cotización ---------- */
 let logoData=null;
 function cargarLogo(){if(logoData)return logoData;logoData=fetch('icons/logo-emotion.png').then(r=>{if(!r.ok)throw 0;return r.blob()}).then(b=>new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=rej;fr.readAsDataURL(b)})).catch(e=>{logoData=null;throw e});return logoData}
 async function pdfCot(t){
@@ -2461,6 +2659,8 @@ function fCliente(c){
   <label for="ce">Empresa</label><input id="ce" name="empresa" value="${esc(c.empresa)}">
   <div class="g2"><div><label for="ct">Celular (WhatsApp)</label><input id="ct" name="telefono" type="tel" inputmode="tel" value="${esc(c.telefono)}" placeholder="987 654 321"></div><div><label for="cd">RUC / DNI</label><input id="cd" name="doc" inputmode="numeric" value="${esc(c.doc)}"></div></div>
   <label for="cm">Correo</label><input id="cm" name="email" type="email" value="${esc(c.email)}">
+  <label for="cdi">Dirección</label><input id="cdi" name="direccion" value="${esc(c.direccion||'')}" placeholder="Para los contratos">
+  <div class="g2"><div><label for="cci">Ciudad / distrito</label><input id="cci" name="ciudad" value="${esc(c.ciudad||'')}"></div><div><label for="cpa">País</label><input id="cpa" name="pais" value="${esc(c.pais||'')}" placeholder="Perú"></div></div>
   <label class="chk"><input type="checkbox" name="retiene"${c.retiene?' checked':''}> Es agente de retención (me retiene 8 % en recibos de más de S/ 1,500)</label>
   <label for="co">Notas</label><textarea id="co" name="notas">${esc(c.notas)}</textarea>
   <p class="hint">Si el número no empieza con código de país, se asume Perú (+51).</p>
@@ -2471,7 +2671,7 @@ function fCliente(c){
   s.querySelector('form').addEventListener('submit',e=>{e.preventDefault();const F=new FormData(e.target);const n=String(F.get('nombre')||'').trim();
    if(!n){s.querySelector('#cerr').textContent='Escribe el nombre del cliente.';return}
    const otro=porNombre(S.clientes,n);if(otro&&otro.id!==c.id){s.querySelector('#cerr').textContent='Ya tienes un cliente con ese nombre.';return}
-   ['empresa','telefono','email','doc','notas'].forEach(k=>c[k]=String(F.get(k)||'').trim());c.nombre=n;c.retiene=!!F.get('retiene');c.mod=Date.now();
+   ['empresa','telefono','email','doc','notas','direccion','ciudad','pais'].forEach(k=>c[k]=String(F.get(k)||'').trim());c.nombre=n;c.retiene=!!F.get('retiene');c.mod=Date.now();
    guardar('clientes',c).catch(()=>{});toast(nuevo?'Cliente agregado.':'Cliente actualizado.');verC(c.id);
   });
  }});
@@ -2512,7 +2712,7 @@ function fAjustes(){
   <div class="g3"><div><label for="anp">Prefijo</label><input id="anp" name="cotPrefijo" value="${esc(S.aj.cotPrefijo||'EMS')}" autocapitalize="characters" maxlength="8"></div><div><label for="ans">Próximo número</label><input id="ans" name="cotSig" type="number" min="1" step="1" inputmode="numeric" value="${esc(proximoNumCot())}"></div><div><label class="chk" style="margin-top:34px"><input type="checkbox" name="cotAnio"${S.aj.cotAnio!==false?' checked':''}> Con año</label></div></div>
   <p class="hint" id="anx">La próxima cotización será <b>${esc(formatoNumCot(proximoNumCot(),hoy().slice(0,4)))}</b>. El correlativo sigue subiendo cada año; no vuelve a empezar en enero.</p>
   <div class="g2"><div><label for="acv">Validez (días)</label><input id="acv" name="cotValidez" inputmode="numeric" value="${esc(S.aj.cotValidez??5)}"></div><div><label for="acc">Contacto en el PDF</label><input id="acc" name="cotContacto" value="${esc(S.aj.cotContacto||'')}" placeholder="987 654 321 · correo · RUC"></div></div>
-  <div class="acts" style="margin:4px 0 10px"><button type="button" class="btn" data-a="modelos">Modelos de cotización (${modelos().length})</button><button type="button" class="btn" data-a="catalogo">Catálogo de equipos</button></div>
+  <div class="acts" style="margin:4px 0 10px"><button type="button" class="btn" data-a="modelos">Modelos de cotización (${modelos().length})</button><button type="button" class="btn" data-a="contratos">Contratos</button><button type="button" class="btn" data-a="catalogo">Catálogo de equipos</button></div>
   <label for="afi">Firma (una línea por renglón)</label><textarea id="afi" name="firma" rows="2">${esc(S.aj.firma??'José Payva Humalla\nRealizador Audiovisual')}</textarea>
   <label for="amc">Mensaje al enviar la cotización por WhatsApp</label><textarea id="amc" name="tplCot" rows="3">${esc(S.aj.tplCot||MSG_COT_DEF)}</textarea>
   <p class="hint">Puedes usar {nombre}, {numero}, {trabajo}, {total} y {negocio}.</p>
@@ -2691,6 +2891,9 @@ const A={
  cotWa:id=>{const t=S.trabajos.find(x=>x.id===id);if(t)enviarCot(t)},
  modelos:()=>fModelos(),editarModelo:id=>fModelo(id),nuevoModelo:()=>fModelo(),catalogo:()=>fCatalogo(),borrarModelo:id=>{S.aj={...S.aj,modelos:modelos().filter(x=>x.id!==id)};guardarAj();toast('Modelo borrado.');fModelos()},
  fCot:id=>fCot(id),
+ fContrato:id=>fContrato(id),contratos:()=>fContratos(),conModelo:k=>fConModelo(k),
+ conRestaurar:k=>{const c=S.aj.contrato||{},mm={...(c.modelos||{})};delete mm[k];S.aj={...S.aj,contrato:{...c,modelos:mm}};guardarAj();toast('Texto original restaurado.');fConModelo(k)},
+ conFirmado:id=>{mutT(id,x=>{x.contrato={...x.contrato,firmado:x.contrato.firmado?'':hoy()}}).then(()=>verT(id))},
  nuevoEq:id=>fEquipo(id),editarEq:(id,b)=>fEquipo(id,b.dataset.p),borrarEq:(id,b)=>{mutT(id,n=>{n.equipo=(n.equipo||[]).filter(x=>x.id!==b.dataset.p)});toast('Quitado del equipo.');verT(id)},
  aprobar:id=>{const t=S.trabajos.find(x=>x.id===id);if(t&&t.cot&&(t.cot.modo==='paquete'&&(t.cot.partes||[]).length||t.cot.modo==='modelo'&&((t.cot.alternativas||[]).length||(t.cot.opcionales||[]).length))){fAprobar(id);return}mutT(id,n=>{confirmarT(n)}).then(()=>syncCal(id));toast('Cotización aprobada: ya cuenta como trabajo por cobrar.')},
  entregar:id=>{mutT(id,n=>{n.estadoProd='entregado';n.entregadoEl=hoy()});toast(`Entregado. La cancelación vence en ${G()} ${G()===1?'día':'días'}.`)},

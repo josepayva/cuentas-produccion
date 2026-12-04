@@ -574,3 +574,5 @@ table.desg tr.aho td{color:var(--verde);font-weight:650;text-align:left;border:0
 .umin{display:flex;align-items:center;gap:8px;color:var(--mute);font-weight:600}.umin input{max-width:110px}
 .svrow .svdur{grid-column:1/-1;justify-content:flex-start}
 #srvesc[hidden]{display:none!important}
+.ksub{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:18px 0 2px}.kvbox{margin:14px 0 4px;padding:10px 12px;border:1px solid var(--line,rgba(255,255,255,.12));border-radius:12px;line-height:1.5;font-size:14px}.kvbox .hint{margin:6px 0 0}.kcl{margin-top:14px}.kcl summary{cursor:pointer;font-weight:600}.kcl textarea{font-size:13px;line-height:1.45}.qcon{margin:4px 0 0}
+#k-vc[hidden],#k-ev[hidden]{display:none!important}
