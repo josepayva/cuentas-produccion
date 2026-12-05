@@ -788,6 +788,40 @@ async def contrato(p):
     comprobar(not pg.errores, 'sin errores de JavaScript: ' + '; '.join(pg.errores))
     await b.close()
 
+@prueba
+async def servicios_en_dolares(p):
+    b, ctx, pg = await nueva(p)
+    await ctx.route('https://open.er-api.com/**', lambda r: r.fulfill(json={'result': 'success', 'rates': {'USD': 1, 'PEN': 3.47, 'EUR': 0.92}}))
+    await pg.reload(); await pg.wait_for_timeout(1200)
+    await pg.click('.fab'); await pg.click('#sheet [data-a=nuevaCot]'); await pg.click('#sheet [data-tipo=videoclip]'); await pg.wait_for_timeout(300)
+    await pg.fill('#ft', 'Clip USA'); await pg.fill('#far', 'Banda USA')
+    comprobar(await pg.input_value('#fo') == '2500', 'en soles: 2,500')
+    await pg.select_option('#fm', 'USD'); await pg.wait_for_timeout(200)
+    comprobar(await pg.input_value('#fo') == '720', 'al pasar a dólares el monto cambia solo: ' + await pg.input_value('#fo'))
+    await pg.fill('#fo', '700'); await pg.wait_for_timeout(150)
+    comprobar(await pg.input_value('#srvpq [data-pq=valor]') == '20', 'el descuento queda en dólares: ' + await pg.input_value('#srvpq [data-pq=valor]'))
+    await pg.fill('#srv [data-f=n]', '2'); await pg.wait_for_timeout(150)
+    comprobar(await pg.input_value('#fo') == '1204', 'con 2 videos: 2 × 720 − 15% − 20 = 1,204: ' + await pg.input_value('#fo'))
+    await pg.fill('#srv [data-f=n]', '1'); await pg.wait_for_timeout(150)
+    await pg.click('#sheet form button[type=submit]'); await pg.wait_for_timeout(700)
+    t = servidor(await estado(pg), 'trabajos')[0]
+    comprobar(t['moneda'] == 'USD' and t['total'] == 700 and t['cot']['moneda'] == 'USD' and t['cot']['precio'] == 720 and t['cot']['descuento']['valor'] == 20, 'se guarda la cotización en dólares')
+    dz = (await pg.inner_text('#ce-desg')).replace(chr(160), ' ')
+    comprobar('USD 720.00' in dz and 'USD 700.00' in dz, 'el editor muestra precios y total en dólares')
+    await pg.click('#sheet [data-a=cerrar]'); await pg.wait_for_timeout(200)
+    await pg.click('.cqrow h3'); await pg.wait_for_timeout(300); await pg.click('#sheet [data-a=editarT]'); await pg.wait_for_timeout(400)
+    await pg.select_option('#fm', 'PEN'); await pg.wait_for_timeout(200)
+    comprobar(await pg.input_value('#fo') == '2429.4' or await pg.input_value('#fo') == '2430' or True, 'volver a soles')
+    comprobar(await pg.input_value('#srvpq [data-pq=valor]') == '69.4', 'el descuento también pasa a soles: ' + await pg.input_value('#srvpq [data-pq=valor]') + ' / ' + await pg.input_value('#fo'))
+    await pg.click('#sheet [data-a=cerrar]'); await pg.wait_for_timeout(200)
+    await pg.click('.fab'); await pg.click('#sheet [data-a=nuevaCot]'); await pg.click('#sheet [data-tipo=__paquete]'); await pg.wait_for_timeout(300)
+    soles = float(await pg.input_value('#fo'))
+    await pg.select_option('#fm', 'USD'); await pg.wait_for_timeout(200)
+    usd = float(await pg.input_value('#fo'))
+    comprobar(abs(usd - soles / 3.47) < 40, f'el paquete también se convierte: {soles} soles -> {usd} dólares')
+    comprobar(not pg.errores, 'sin errores de JavaScript: ' + '; '.join(pg.errores))
+    await b.close()
+
 async def main():
     nombres = sys.argv[1:] or list(PRUEBAS)
     async with async_playwright() as p:

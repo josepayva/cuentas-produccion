@@ -621,7 +621,7 @@ table.desg tr.aho td{color:var(--verde);font-weight:650;text-align:left;border:0
 <script src="vendor/supabase.js"></script>
 <script src="plataforma.js"></script>
 <script>
-const APP_VER='05/12/2026 01:23 · 44ac228';
+const APP_VER='05/12/2026 08:04 · b0bebbb';
 {
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1909,6 +1909,17 @@ function precioPdfPaquete(c,m){const r=calcPaquete(c,m);if(!ocultaDesc(c))return
  return {r:{lineas:(c.partes||[]).map((p,i)=>({c:`${i+1}. ${tituloParte(p)}`,m:vals[i]})),total:r.total,ahorro:0,pendiente:r.pendiente},partes:vals};
 }
 // Cámaras: cada cámara cuesta precioCamara (las primeras camarasIncl van sin costo)
+// Conversión de precios entre monedas con el tipo de cambio de Ajustes (soles por unidad)
+const solesPor=m=>m==='PEN'?1:num((S.aj.tc||{})[m])||0;
+const redPrecio=v=>{const a=Math.abs(v);return a>=100?Math.round(v/10)*10:a>=10?Math.round(v):r2(v)};
+function factorMon(de,a){if(de===a)return 1;const x=solesPor(de),y=solesPor(a);return x>0&&y>0?x/y:0}
+function convertirCot(p,f){if(f===1||!f)return p;const q=JSON.parse(JSON.stringify(p)),cv=v=>v===''||v==null?v:redPrecio(num(v)*f);
+ for(const k of ['precio','precioBase','precioCamara'])if(q[k]!=null&&q[k]!=='')q[k]=cv(q[k]);
+ if(q.escala&&q.escala.tipo==='precio')q.escala={...q.escala,tramos:(q.escala.tramos||[]).map(x=>({...x,valor:cv(x.valor)}))};
+ q.opcionales=(q.opcionales||[]).map(o=>({...o,precio:cv(o.precio)}));q.alternativas=(q.alternativas||[]).map(a=>({...a,precio:cv(a.precio)}));
+ if(q.descuento&&q.descuento.tipo!=='pct'&&num(q.descuento.valor)>0)q.descuento={...q.descuento,valor:r2(num(q.descuento.valor)*f)};
+ if(q.adicional&&num(q.adicional.monto)>0)q.adicional={...q.adicional,monto:r2(num(q.adicional.monto)*f)};
+ if(q.partes)q.partes=q.partes.map(x=>convertirCot(x,f));return q}
 function lineaCamaras(c,m,L){const k=parseInt(c.camaras,10)||0,pc=num(c.precioCamara),inc=parseInt(c.camarasIncl,10)||0,cob=Math.max(0,k-inc);if(!(pc>0)||!cob)return 0;L.push({c:`${inc?cob+' '+(cob===1?'cámara adicional':'cámaras adicionales'):camTxt(c)} × ${fmtR(pc,m)}`,m:r2(pc*cob)});return r2(pc*cob)}
 const temasDePartes=ps=>(ps||[]).filter(p=>p.precioModo==='porTema').reduce((a,p)=>a+Math.max(1,parseInt(p.cantidad,10)||1),0);
 const totModelo=c=>c.modo==='paquete'?calcPaquete(c,'PEN').total:calcPrecio(c,'PEN').total;
@@ -2137,7 +2148,8 @@ function montarServicios(s,t0){
  const MOT=['Descuento por paquete','Descuento especial'],motDef=()=>filas.length>1?MOT[0]:MOT[1];
  q('tipo').value=dm.tipo||'monto';q('valor').value=num(dm.valor)||'';q('motivo').value=dm.motivo||motDef();q('ver').checked=!!(c0&&c0.descPdf);
  if(ad0&&num(ad0.monto)>0){adBox.hidden=false;qa('monto').value=num(ad0.monto);qa('motivo').value=ad0.motivo||'Adicional'}
- const mon=()=>(s.querySelector('#fm')||{}).value||'PEN';
+ const mon=()=>(s.querySelector('#fm')||{}).value||'PEN',monBase=S.aj.moneda||'PEN';
+ let monFilas=(c0&&c0.moneda)||t0.moneda||monBase;
  const descPq=()=>({tipo:q('tipo').value,valor:r2(num(q('valor').value)),motivo:q('motivo').value.trim()||motDef()});
  const adicion=()=>!adBox.hidden&&qa('on').checked&&num(qa('monto').value)>0?{monto:r2(num(qa('monto').value)),motivo:qa('motivo').value.trim()||'Adicional'}:null;
  const escBox=s.querySelector('#srvesc'),escOn=()=>!escBox.querySelector('input').checked?false:true;
@@ -2180,14 +2192,23 @@ function montarServicios(s,t0){
   else if(e.target.dataset.f==='alt'){filas[i].alt=e.target.value;cambiar()}});
  box.addEventListener('click',e=>{const d=e.target.closest('[data-f=del]');if(!d)return;filas.splice(+d.closest('.svrow').dataset.i,1);tocado=true;pinta();actualiza(true)});
  s.querySelector('.srvadd').addEventListener('click',e=>{const b=e.target.closest('[data-srv]');if(!b)return;const md=modelos().find(x=>x.id===b.dataset.srv);if(!md)return;
-  const temas=parseInt(ftm&&ftm.value,10)||0;filas.push(cotDesdeModelo(md,{...t0,lugar:(s.querySelector('#fl')||{}).value||t0.lugar},filas.length===0&&temas>0?temas:1));tocado=true;pinta();actualiza(true);
+  const temas=parseInt(ftm&&ftm.value,10)||0;if(!filas.length)monFilas=mon();const nf=convertirCot(cotDesdeModelo(md,{...t0,lugar:(s.querySelector('#fl')||{}).value||t0.lugar},filas.length===0&&temas>0?temas:1),factorMon(monBase,monFilas));filas.push(nf);tocado=true;pinta();actualiza(true);
   const n=box.querySelector('.svrow:last-child [data-f=n]');n&&n.focus()});
  pqBox.addEventListener('input',e=>{if(e.target.dataset.pq==='ver'){tocado=true;actualiza(false)}else cambiar()});pqBox.addEventListener('change',e=>{if(e.target.dataset.pq==='ver'){tocado=true;actualiza(false)}else cambiar()});
  escBox.addEventListener('change',cambiar);
  adBox.addEventListener('input',e=>{tocado=true;if(e.target.dataset.ad==='on')actualiza(false);else actualiza(true)});adBox.addEventListener('change',e=>{tocado=true;actualiza(e.target.dataset.ad!=='on')});
  fo.addEventListener('input',()=>{if(!llenando)deMonto()});
  if(ftm)ftm.addEventListener('input',()=>{const pt=filas.filter(p=>p.precioModo==='porTema');if(pt.length===1){const f0=pt[0];const v=parseInt(ftm.value,10)||0;if(v>0){f0.cantidad=v;const k=filas.indexOf(f0);const n=box.querySelectorAll('.svrow')[k]&&box.querySelectorAll('.svrow')[k].querySelector('[data-f=n]');if(n)n.value=v;tocado=true;actualiza(true)}return}if(filas.length===1&&filas[0].precioModo==='porTema'){const v=parseInt(ftm.value,10)||0;if(v>0){filas[0].cantidad=v;const n=box.querySelector('[data-f=n]');if(n)n.value=v;cambiar()}}});
- s.querySelector('#fm')&&s.querySelector('#fm').addEventListener('change',()=>actualiza(false));
+ // Al cambiar la moneda, los precios de los servicios, el descuento y el adicional pasan a la nueva moneda
+ s.querySelector('#fm')&&s.querySelector('#fm').addEventListener('change',async()=>{const nueva=mon();if(!filas.length){monFilas=nueva;return}
+  let f=factorMon(monFilas,nueva);if(!f){await actualizarTC(true);f=factorMon(monFilas,nueva);if(mon()!==nueva)return}
+  if(!f){toast('No hay tipo de cambio: ponlo en Ajustes para convertir los precios.');actualiza(false);return}
+  filas=filas.map(p=>convertirCot(p,f));monFilas=nueva;
+  if(q('tipo').value!=='pct'&&num(q('valor').value)>0)q('valor').value=r2(num(q('valor').value)*f);
+  if(num(qa('monto').value)>0)qa('monto').value=r2(num(qa('monto').value)*f);
+  tocado=true;box.innerHTML=filas.map(fila).join('');vis();actualiza(true)});
+ // Cotizaciones guardadas antes de esto en otra moneda: sus precios estaban en soles; se convierten y el descuento se recalcula
+ if(filas.length&&c0&&!c0.moneda&&(t0.moneda||monBase)!==monBase){const f=factorMon(monBase,t0.moneda);if(f){filas=filas.map(p=>convertirCot(p,f));monFilas=t0.moneda;q('valor').value='';adBox.hidden=true}}
  pinta();
  // Si el monto guardado no coincide con lo que calcula la cotización (se cambió a mano antes), se toma como pactado
  if(filas.length&&num(fo.value)>0){const r=calc();if(r&&Math.abs(r.total-num(fo.value))>0.004)deMonto()}
@@ -2195,11 +2216,11 @@ function montarServicios(s,t0){
   if(!tocado||!filas.length)return;
   const prev=t.cot||{},dq=descPq(),ad=adicion(),ver=q('ver').checked;
   if(filas.length===1){const p=filas[0];
-   t.cot={...(prev.modo==='modelo'?prev:{}),...p,sinEscala:!escOn(),modo:'modelo',descuento:dq,adicional:ad,descPdf:ver,num:prev.num||'',emitida:prev.emitida||'',valida:prev.valida||''};
+   t.cot={...(prev.modo==='modelo'?prev:{}),...p,moneda:mon(),sinEscala:!escOn(),modo:'modelo',descuento:dq,adicional:ad,descPdf:ver,num:prev.num||'',emitida:prev.emitida||'',valida:prev.valida||''};
    if(p.precioModo==='porTema')t.temas=Math.max(1,parseInt(p.cantidad,10)||1)}
   else{const pt=filas.filter(p=>p.precioModo==='porTema');if(pt.length)t.temas=pt.reduce((a,p)=>a+Math.max(1,parseInt(p.cantidad,10)||1),0)}
   if(filas.length>1)t.cot={...(prev.modo==='paquete'?prev:{titulo:'Cotización – Paquete de producción audiovisual',etiqueta:filas[0].etiqueta||'Cliente',ciudad:filas[0].ciudad||'',intro:'A continuación, se detalla la cotización del paquete de producción audiovisual, que incluye {partes}.',consideraciones:filas[0].consideraciones||[],pago:filas[0].pago||[]}),
-   modo:'paquete',partes:filas.map(p=>{const q={...p,sinEscala:!escOn(),modo:'modelo'};delete q.num;delete q.emitida;delete q.valida;return q}),descuento:dq,adicional:ad,descPdf:ver,num:prev.num||'',emitida:prev.emitida||'',valida:prev.valida||''};
+   modo:'paquete',moneda:mon(),partes:filas.map(p=>{const q={...p,sinEscala:!escOn(),modo:'modelo'};delete q.num;delete q.emitida;delete q.valida;return q}),descuento:dq,adicional:ad,descPdf:ver,num:prev.num||'',emitida:prev.emitida||'',valida:prev.valida||''};
  }};
 }
 /* ---------- paquete: varios servicios en una sola cotización ---------- */
