@@ -595,6 +595,7 @@ table.desg tr.aho td{color:var(--verde);font-weight:650;text-align:left;border:0
 #srvesc[hidden]{display:none!important}
 .ksub{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:18px 0 2px}.kvbox{margin:14px 0 4px;padding:10px 12px;border:1px solid var(--line,rgba(255,255,255,.12));border-radius:12px;line-height:1.5;font-size:14px}.kvbox .hint{margin:6px 0 0}.kcl{margin-top:14px}.kcl summary{cursor:pointer;font-weight:600}.kcl textarea{font-size:13px;line-height:1.45}.qcon{margin:4px 0 0}
 #k-vc[hidden],#k-ev[hidden]{display:none!important}
+.ver{margin-top:18px;text-align:center;font-size:12px}
 </style>
 </head>
 <body>
@@ -620,6 +621,7 @@ table.desg tr.aho td{color:var(--verde);font-weight:650;text-align:left;border:0
 <script src="vendor/supabase.js"></script>
 <script src="plataforma.js"></script>
 <script>
+const APP_VER='05/12/2026 01:23 · 44ac228';
 {
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -2442,7 +2444,9 @@ async function pdfContrato(t,dt){
  const parrafo=(s,{x=X0,w=W,f=fs,just=true,seco=false,color=TINTA}={})=>{const ws=partir(s),lh=f*0.3528*1.32;d.setFontSize(f);d.setFont('helvetica','normal');const sp=tw(' ');
   const lineas=[];let ln=[],lw=0;for(const wd of ws){const a=ancho(wd,f);if(ln.length&&lw+sp+a>w){lineas.push({ln,lw});ln=[];lw=0}lw+=(ln.length?sp:0)+a;ln.push({wd,a})}if(ln.length)lineas.push({ln,lw,ult:1});
   for(const L of lineas){if(!seco){if(y>TOPE){d.addPage();fondo();y=50}let cx=x;const gap=just&&!L.ult&&L.ln.length>1?(w-L.ln.reduce((a,q)=>a+q.a,0))/(L.ln.length-1):sp;
-   for(const q of L.ln){for(const p of q.wd){d.setFont('helvetica',p.b?'bold':'normal');d.setTextColor(...color);d.text(p.t,cx,y);cx+=tw(p.t)}cx+=gap-(0)}}y+=lh}return lineas.length};
+   if(gap===sp){const runs=[];L.ln.forEach((q,qi)=>q.wd.forEach((p,pi)=>{const t=(qi&&!pi?' ':'')+p.t,u=runs[runs.length-1];if(u&&u.b===p.b)u.t+=t;else runs.push({t,b:p.b})}));
+    for(const r of runs){d.setFont('helvetica',r.b?'bold':'normal');d.setTextColor(...color);d.text(r.t,cx,y);cx+=tw(r.t)}}
+   else for(const q of L.ln){for(const p of q.wd){d.setFont('helvetica',p.b?'bold':'normal');d.setTextColor(...color);d.text(p.t,cx,y);cx+=tw(p.t)}cx+=gap}}y+=lh}return lineas.length};
  const celda=(lab,val,x,w,f)=>{const s='**'+lab+':** '+(val||'');const y0=y;parrafo(s,{x,w,f,just:false});const h=y-y0;y=y0;return h};
  const cab=(f,seco)=>{const c=dt.cli,doc=String(c.doc||'').replace(/\D/g,''),lab=doc.length===11?'R.U.C.':'D.N.I.';
   const filas=[[['CLIENTE',String(c.nombre||'').toUpperCase(),80],[lab,c.doc,40],['FECHA',fechaContrato(dt.fecha),50]],[['DIRECCIÓN',c.direccion,80],['CIUDAD',c.ciudad,40],['PAÍS',String(c.pais||'Perú').toUpperCase(),50]],[['TELÉFONO',c.telefono,80],['E-MAIL',c.email,90]],[['ARTISTA',String(dt.artista||'').toUpperCase(),170]],
@@ -2733,7 +2737,7 @@ function fAjustes(){
   <textarea id="rb" placeholder="Pega aquí el texto de la copia de seguridad"></textarea>
   <div class="acts"><button class="btn" data-a="restaurar" data-c="1" data-cl="Toca otra vez para restaurar">Restaurar</button></div>
   ${window.CP&&CP.cuenta?`<h4>Google Calendar</h4><div id="gcalbox" class="cuenta"></div>
-  <h4>Tu cuenta</h4><div class="cuenta"><span>Entraste como <b>${esc(CP.cuenta.email||'')}</b></span><button type="button" class="btn sm" data-a="salir">Cerrar sesión</button></div>`:''}`,{mount:s=>{
+  <h4>Tu cuenta</h4><div class="cuenta"><span>Entraste como <b>${esc(CP.cuenta.email||'')}</b></span><button type="button" class="btn sm" data-a="salir">Cerrar sesión</button></div>`:''}<p class="hint ver">Versión de la app: ${esc(APP_VER)}</p>`,{mount:s=>{
   const acal=s.querySelector('#acal');
   if(acal){
    s.querySelector('#acalc').addEventListener('click',async()=>{const h=s.querySelector('#acalh');h.textContent='Buscando tus calendarios…';

@@ -7,6 +7,10 @@ src = RAIZ / 'src'
 plantilla = (src / 'plantilla.html').read_text()
 css = (src / 'estilos.css').read_text()
 js = (src / 'app.js').read_text()
+import datetime
+_h = hashlib.sha256((plantilla + css + js + (RAIZ / 'plataforma.js').read_text()).encode()).hexdigest()[:7]
+_hoy = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=5)).strftime('%d/%m/%Y %H:%M')
+js = js.replace("const APP_VER='__VERSION__';", "const APP_VER='" + _hoy + " · " + _h + "';", 1)
 
 assert '/*ESTILOS*/' in plantilla and '//APP' in plantilla, 'faltan marcadores en plantilla.html'
 html = plantilla.replace('\n/*ESTILOS*/\n', css, 1).replace('<script>\n//APP\n</script>', '<script>\n' + js + '</script>', 1)
