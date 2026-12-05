@@ -712,10 +712,10 @@ function fTrabajo(t,preCliente,preArt,pre){
  abrir(cab(nuevo?(t.estadoProd==='cotizado'?'Nueva cotización':'Nuevo trabajo'):'Editar trabajo',nuevo&&pre.nombre?esc(pre.nombre):'')+`<form novalidate>
   <label for="ft">Trabajo o nombre del tema</label><input id="ft" name="titulo" value="${esc(t.titulo)}" placeholder="Si lo dejas vacío, se usa el nombre del artista">
   <div class="lblrow"><label for="far">Artista o grupo</label><button type="button" class="lnk" data-cont="art">Desde contactos</button></div>
-  <input id="far" name="artista" list="lart" value="${esc(nomArt(t))}" placeholder="Nombre artístico" autocomplete="off"><datalist id="lart">${S.artistas.slice().sort((a,b)=>String(a.nombre).localeCompare(String(b.nombre),'es')).map(a=>`<option value="${esc(a.nombre)}">`).join('')}</datalist>
+  <input id="far" name="artista" value="${esc(nomArt(t))}" placeholder="Escribe para buscar o agregar uno nuevo" autocomplete="off" autocorrect="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-controls="sug-art"><div class="sug" id="sug-art" data-sug="art" role="listbox" hidden></div>
   <div class="pick" data-pick="art" hidden></div><p class="hint" id="harn" hidden>Artista nuevo: se guardará en tu lista de artistas.</p>
   <div class="lblrow"><label for="fc">Cliente</label><button type="button" class="lnk" data-cont="cli">Desde contactos</button></div>
-  <input id="fc" name="cliente" list="lcli" value="${esc(cli(t.clienteId)?cli(t.clienteId).nombre:'')}" placeholder="Quién paga (si es el mismo artista, déjalo vacío)" autocomplete="off"><datalist id="lcli">${cs.map(c=>`<option value="${esc(c.nombre)}">`).join('')}</datalist>
+  <input id="fc" name="cliente" value="${esc(cli(t.clienteId)?cli(t.clienteId).nombre:'')}" placeholder="Quién paga (si es el mismo artista, déjalo vacío)" autocomplete="off" autocorrect="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-controls="sug-cli"><div class="sug" id="sug-cli" data-sug="cli" role="listbox" hidden></div><p class="hint" id="hcli" hidden></p>
   <div class="pick" data-pick="cli" hidden></div>
   <div id="nc" hidden><div class="g2"><div><label for="fct">Celular (WhatsApp)</label><input id="fct" name="ctel" type="tel" inputmode="tel" placeholder="987 654 321"></div><div><label for="fce">Correo</label><input id="fce" name="cemail" type="email" inputmode="email"></div></div><p class="hint">Cliente nuevo: se guardará en tu lista de clientes.</p></div>
   <label for="fy">Tipo de trabajo</label><input id="fy" name="tipo" list="tipos" value="${esc(t.tipo)}" placeholder="Elige o escribe"><datalist id="tipos">${TIPOS.map(x=>`<option value="${x}">`).join('')}</datalist>
@@ -788,6 +788,32 @@ function fTrabajo(t,preCliente,preArt,pre){
   const revisa=()=>{const cn=fc.value.trim(),an=far.value.trim();const cx=porNombre(S.clientes,cn||an);if(!retTocado&&cx){s.querySelector('#fret').checked=!!cx.retiene}nc.hidden=!cn||!!porNombre(S.clientes,cn);s.querySelector('#harn').hidden=!an||!!porNombre(S.artistas,an)};
   fc.addEventListener('input',revisa);far.addEventListener('input',revisa);revisa();
   const poner=(k,c)=>{if(k==='cli'){fc.value=c.nombre;pend.cli=c;s.querySelector('#fct').value=c.telefono||'';s.querySelector('#fce').value=c.email||''}else{far.value=c.nombre;pend.art=c}revisa();s.querySelector(`[data-pick=${k}]`).hidden=true};
+  // Sugerencias al escribir: artistas y clientes ya guardados
+  const ultimoT=(campo,id)=>S.trabajos.filter(x=>x[campo]===id).sort((a,b)=>String(b.fecha||'').localeCompare(String(a.fecha||''))||(b.creado||0)-(a.creado||0))[0];
+  const listaSug=k=>{const arr=k==='art'?S.artistas:S.clientes,campo=k==='art'?'artistaId':'clienteId';
+   return arr.map(x=>{const u=ultimoT(campo,x.id);return {x,u,f:u?(u.fecha||'')+String(u.creado||0).padStart(15,'0'):''}}).sort((a,b)=>b.f.localeCompare(a.f)||String(a.x.nombre).localeCompare(String(b.x.nombre),'es'))};
+  const sugActiva={art:-1,cli:-1};
+  const pintaSug=(k,abrir)=>{const inp=k==='art'?far:fc,box=s.querySelector(`[data-sug=${k}]`),q=nrm(inp.value),pal=q.split(' ').filter(Boolean);
+   const exacto=q&&(k==='art'?porNombre(S.artistas,inp.value):porNombre(S.clientes,inp.value));
+   let L=listaSug(k);if(pal.length)L=L.filter(o=>{const n=nrm(o.x.nombre+' '+(o.x.empresa||''));return pal.every(p=>n.includes(p))}).sort((a,b)=>(nrm(b.x.nombre).startsWith(q)?1:0)-(nrm(a.x.nombre).startsWith(q)?1:0));
+   L=L.slice(0,6);box._l=L;sugActiva[k]=-1;
+   if(!abrir||!L.length||(exacto&&L.length===1)){box.hidden=true;inp.setAttribute('aria-expanded','false');return}
+   box.innerHTML=(pal.length?'':`<p class="sugt">${k==='art'?'Artistas recientes':'Clientes recientes'}</p>`)+L.map((o,i)=>{const det=k==='art'?(o.u?'Último: '+o.u.titulo+(o.u.clienteId&&cli(o.u.clienteId)&&nrm(cli(o.u.clienteId).nombre)!==nrm(o.x.nombre)?' · cliente '+cli(o.u.clienteId).nombre:''):'Sin trabajos aún'):[o.x.empresa,o.x.telefono].filter(Boolean).join(' · ')||(o.u?'Último: '+o.u.titulo:'');
+    return `<button type="button" class="sugi" role="option" data-i="${i}"><b>${esc(o.x.nombre)}</b>${det?`<small>${esc(det)}</small>`:''}</button>`}).join('');
+   box.hidden=false;inp.setAttribute('aria-expanded','true')};
+  const elegirSug=(k,o)=>{const box=s.querySelector(`[data-sug=${k}]`);box.hidden=true;const h=s.querySelector('#hcli');
+   if(k==='art'){far.value=o.x.nombre;pend.art=o.x;
+    if(!fc.value.trim()){const u=ultimoT('artistaId',o.x.id),c=u&&cli(u.clienteId);if(c&&nrm(c.nombre)!==nrm(o.x.nombre)){fc.value=c.nombre;h.textContent='Cliente de su último trabajo; cámbialo si esta vez paga otra persona.';h.hidden=false}}}
+   else{fc.value=o.x.nombre;h.hidden=true}
+   revisa();refresca()};
+  for(const k of ['art','cli']){const inp=k==='art'?far:fc,box=s.querySelector(`[data-sug=${k}]`);
+   inp.addEventListener('focus',()=>pintaSug(k,true));inp.addEventListener('input',()=>{if(k==='cli')s.querySelector('#hcli').hidden=true;pintaSug(k,true)});
+   inp.addEventListener('blur',()=>setTimeout(()=>{box.hidden=true},180));
+   box.addEventListener('mousedown',e=>e.preventDefault());
+   box.addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(b)elegirSug(k,box._l[+b.dataset.i])});
+   inp.addEventListener('keydown',e=>{if(box.hidden)return;const bs=[...box.querySelectorAll('.sugi')];if(!bs.length)return;
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();sugActiva[k]=(sugActiva[k]+(e.key==='ArrowDown'?1:-1)+bs.length)%bs.length;bs.forEach((b,i)=>b.classList.toggle('on',i===sugActiva[k]))}
+    else if(e.key==='Enter'&&sugActiva[k]>=0){e.preventDefault();elegirSug(k,box._l[sugActiva[k]])}else if(e.key==='Escape'){box.hidden=true}})}
   s.querySelectorAll('[data-cont]').forEach(b=>b.addEventListener('click',()=>{const k=b.dataset.cont,box=s.querySelector(`[data-pick=${k}]`);
    desdeContactos(l=>{if(l.length===1)return poner(k,l[0]);box.hidden=false;box.innerHTML=`<p class="hint">Elige el contacto:</p>`+l.slice(0,80).map((c,i)=>`<button type="button" class="chip" data-i="${i}">${esc(c.nombre)}</button>`).join('');box.onclick=e=>{const x=e.target.closest('[data-i]');if(x)poner(k,l[+x.dataset.i])}},()=>{box.hidden=false;box.innerHTML=ayudaVcf})}));
   F.addEventListener('input',e=>{const el=e.target;if(el.dataset.i!==undefined){filas[+el.dataset.i][el.dataset.k]=el.value}if(el.dataset.di!==undefined){dias[+el.dataset.di][el.dataset.dk]=el.value}refresca()});

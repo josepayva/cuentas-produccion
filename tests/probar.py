@@ -822,6 +822,34 @@ async def servicios_en_dolares(p):
     comprobar(not pg.errores, 'sin errores de JavaScript: ' + '; '.join(pg.errores))
     await b.close()
 
+@prueba
+async def elegir_guardados(p):
+    b, ctx, pg = await nueva(p)
+    await nuevo_trabajo(pg, titulo='Primer clip', artista='Muñequita Milly', monto='2500')
+    await pg.click('#sheet [data-a=editarT]'); await pg.wait_for_timeout(300)
+    await pg.fill('#fc', 'Jaime Quispe Mamani'); await pg.fill('#fct', '990660277')
+    await pg.click('#sheet form button[type=submit]'); await pg.wait_for_timeout(500)
+    await pg.click('#sheet [data-a=cerrar]'); await pg.wait_for_timeout(200)
+    await pg.click('.fab'); await pg.click('#sheet [data-a=nuevaCot]'); await pg.click('#sheet [data-tipo=videoclip]'); await pg.wait_for_timeout(300)
+    antes = await estado(pg); nA, nC = len(servidor(antes, 'artistas')), len(servidor(antes, 'clientes'))
+    await pg.click('#far'); await pg.wait_for_timeout(100)
+    comprobar(await pg.is_visible('#sug-art') and 'Muñequita Milly' in await pg.inner_text('#sug-art') and 'artistas recientes' in (await pg.inner_text('#sug-art')).lower(), 'al tocar Artista salen los artistas guardados')
+    await pg.fill('#far', 'mune'); await pg.wait_for_timeout(100)
+    comprobar('Muñequita Milly' in await pg.inner_text('#sug-art') and 'Primer clip' in await pg.inner_text('#sug-art'), 'busca sin tildes y muestra su último trabajo')
+    await pg.click('#sug-art .sugi'); await pg.wait_for_timeout(150)
+    comprobar(await pg.input_value('#far') == 'Muñequita Milly' and await pg.is_hidden('#sug-art'), 'al tocarlo se elige el artista: ' + str(await pg.evaluate("[document.querySelector('#sug-art').hidden, getComputedStyle(document.querySelector('#sug-art')).display, document.activeElement.id]")))
+    comprobar(await pg.input_value('#fc') == 'Jaime Quispe Mamani' and await pg.is_visible('#hcli'), 'pone el cliente de su último trabajo')
+    comprobar(await pg.is_hidden('#harn') and await pg.is_hidden('#nc'), 'no lo toma como artista ni cliente nuevo')
+    await pg.fill('#fc', 'jai'); await pg.wait_for_timeout(100)
+    comprobar('990660277' in await pg.inner_text('#sug-cli'), 'el cliente sale con su celular')
+    await pg.press('#fc', 'ArrowDown'); await pg.press('#fc', 'Enter'); await pg.wait_for_timeout(100)
+    comprobar(await pg.input_value('#fc') == 'Jaime Quispe Mamani', 'también se elige con el teclado')
+    await pg.fill('#ft', 'Segundo clip'); await pg.click('#sheet form button[type=submit]'); await pg.wait_for_timeout(600)
+    est = await estado(pg)
+    comprobar(len(servidor(est, 'artistas')) == nA and len(servidor(est, 'clientes')) == nC, 'no se duplican artistas ni clientes')
+    comprobar(not pg.errores, 'sin errores de JavaScript: ' + '; '.join(pg.errores))
+    await b.close()
+
 async def main():
     nombres = sys.argv[1:] or list(PRUEBAS)
     async with async_playwright() as p:
