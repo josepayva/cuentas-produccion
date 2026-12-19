@@ -121,7 +121,7 @@ const otrasMonedas=()=>[...new Set([...S.trabajos.map(t=>t.moneda||'PEN'),...S.g
 // Copia de un trabajo en soles: pagos con su propio tipo de cambio (si se guardó), lo demás con el de hoy
 function enSoles(t){const mon=t.moneda||'PEN';if(mon==='PEN')return t;const k=tcDe(mon),c=v=>r2(num(v)*k);
  return {...t,moneda:'PEN',total:c(t.total),adelantoReq:c(t.adelantoReq),cuotas:(t.cuotas||[]).map(q=>({...q,monto:c(q.monto)})),
-  pagos:(t.pagos||[]).map(p=>({...p,monto:aSoles(p.monto,mon,p.tc)})),gastos:(t.gastos||[]).map(g=>({...g,monto:g.orig&&g.orig.moneda==='PEN'?r2(num(g.orig.monto)):c(g.monto)})),
+  pagos:(t.pagos||[]).map(p=>({...p,monto:p.orig&&p.orig.moneda==='PEN'?r2(num(p.orig.monto)):aSoles(p.monto,mon,p.tc)})),gastos:(t.gastos||[]).map(g=>({...g,monto:g.orig&&g.orig.moneda==='PEN'?r2(num(g.orig.monto)):c(g.monto)})),
   equipo:(t.equipo||[]).map(e=>({...e,acordado:c(e.acordado),pagos:(e.pagos||[]).map(p=>({...p,monto:c(p.monto)}))})),presupuesto:Object.fromEntries(Object.entries(t.presupuesto||{}).map(([kk,v])=>[kk,c(v)]))}}
 const gEnSoles=g=>(g.moneda||'PEN')==='PEN'?g:{...g,monto:aSoles(g.monto,g.moneda),moneda:'PEN'};
 async function actualizarTC(forzar){
@@ -249,7 +249,7 @@ function textoT(t){
  const rb=(t.gastos||[]).filter(g=>g.reemb);if(rb.length){L.push('Gastos a reembolsar:');rb.forEach(g=>L.push(`• ${g.cat||'Gasto'}${g.det?' – '+g.det:''}: ${fmtR(num(g.monto),m)}`));L.push('Total a pagar: '+fmtR(cobrarT(t),m))}
  L.push('','Forma de pago:');cuotas(t).forEach(c=>L.push(`• ${c.concepto}: ${fmtR(c.monto,m)} — ${c.falta<=0.004?'Pagado':'Pendiente '+fmtR(c.falta,m)+(c.vence?' (vence '+fd(c.vence)+')':'')}`));
  const ps=(t.pagos||[]).slice().sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||''));
- if(ps.length){L.push('','Pagos recibidos:');ps.forEach(p=>L.push(`• ${fd(p.fecha)} · ${p.metodo||''} · ${fmtR(num(p.monto),m)}`));L.push('Total cobrado: '+fmtR(pagado(t),m))}
+ if(ps.length){L.push('','Pagos recibidos:');ps.forEach(p=>L.push(`• ${fd(p.fecha)} · ${p.metodo||''} · ${p.orig?fmtR(num(p.orig.monto),p.orig.moneda)+' (= '+fmtR(num(p.monto),m)+')':fmtR(num(p.monto),m)}`));L.push('Total cobrado: '+fmtR(pagado(t),m))}
  L.push('','SALDO PENDIENTE: '+fmtR(saldo(t),m));
  return L.join('\n');
 }
@@ -401,7 +401,7 @@ function vResumen(){
  ${(()=>{const f=fueraDeCal();return f.length?`<div class="wrap"><div class="calb movb"><span>${f.length} ${f.length===1?'trabajo está':'trabajos están'} en otro calendario de Google. Tu calendario elegido es <b>${esc(S.aj.calNom||'el principal')}</b>.</span><button class="btn sm pri" data-a="moverCal"${moviendo?' disabled':''}>${moviendo?'Moviendo…':'Mover a '+esc(S.aj.calNom||'principal')}</button></div></div>`:''})()}
  <div class="wrap sec"><div class="cols">
   <section><div class="sh"><h2>Para cobrar</h2><span>${act.length?'% de lo pendiente':''}</span></div>${lista}${act.length?`<p class="hint">Vence con ${g} ${g===1?'día':'días'} de gracia.</p>`:''}${(()=>{const qs=cotPendientes();return qs.length?`<div class="sh qsh" id="cotq"><h2>Cotizaciones por confirmar</h2><button type="button" class="lnk" data-a="verCots">${qs.length>5?'Ver todas ('+qs.length+')':'Ver todas'}</button></div>${qs.slice(0,5).map(filaQ).join('')}`:''})()}</section>
-  <section><div class="sh"><h2>Últimos pagos</h2><a class="lnk" href="#reportes">Ver reportes</a></div>${ult.length?ult.map(p=>`<div class="mini" data-a="verT" data-id="${p.t.id}"><span class="mic">${ic('coin')}</span><div><b>${fmt(num(p.monto),p.moneda)}</b><p>${esc(quien(p.t))} · ${esc(p.t.titulo)}</p></div><span>${fd(p.fecha)}<br>${esc(p.metodo||'')}</span></div>`).join(''):`<p class="hint">Aquí verás cada adelanto, abono o cancelación que registres.</p>`}</section>
+  <section><div class="sh"><h2>Últimos pagos</h2><a class="lnk" href="#reportes">Ver reportes</a></div>${ult.length?ult.map(p=>`<div class="mini" data-a="verT" data-id="${p.t.id}"><span class="mic">${ic('coin')}</span><div><b>${p.orig?fmt(num(p.orig.monto),p.orig.moneda):fmt(num(p.monto),p.moneda)}</b><p>${esc(quien(p.t))} · ${esc(p.t.titulo)}</p></div><span>${fd(p.fecha)}<br>${esc(p.metodo||'')}</span></div>`).join(''):`<p class="hint">Aquí verás cada adelanto, abono o cancelación que registres.</p>`}</section>
  </div></div>`;
 }
 const FILTROS=[['cobrar','Por cobrar'],['vencido','Vencidos'],['adelanto','Falta adelanto'],['pagado','Pagados'],['cotizado','Cotizaciones'],['todos','Todos']];
@@ -618,7 +618,7 @@ function dTrabajo(id){
  ${c&&c.telefono?'':`<p class="hint">Agrega el celular del cliente para enviarle recordatorios por WhatsApp.</p>`}
  ${cobrarT(t)>0?`<h4>Forma de pago <span>${t.modoPago==='plan'?'Plan de cuotas':'Adelanto y cancelación'}</span></h4>${cq.filter(q=>q.monto>0).map(cuotaHtml).join('')}`:''}
  <h4>Pagos recibidos <span>${ps.length}</span></h4>
- ${ps.length?ps.map(p=>`<div class="it gi" data-a="editarPago" data-id="${id}" data-p="${esc(p.id)}"><div><b>${fmt(num(p.monto),m)}</b><p>${fd(p.fecha)} · ${esc(p.metodo||'')}${p.nota?' · '+esc(p.nota):''}${m&&m!=='PEN'&&(p.tc||tcDe(m))?' · ≈ '+fmt(aSoles(p.monto,m,p.tc),'PEN')+(p.tc?' (TC '+p.tc+')':''):''}</p></div><button class="btn sm" data-a="reciboPdf" data-id="${id}" data-p="${esc(p.id)}" aria-label="Constancia de pago en PDF">PDF</button><button class="x sm" data-a="borrarPago" data-id="${id}" data-p="${esc(p.id)}" data-c="1" data-cl="¿Borrar?" aria-label="Borrar pago">×</button></div>`).join(''):`<p class="hint">Sin pagos registrados.</p>`}
+ ${ps.length?ps.map(p=>`<div class="it gi" data-a="editarPago" data-id="${id}" data-p="${esc(p.id)}"><div><b>${p.orig?fmt(num(p.orig.monto),p.orig.moneda)+`</b> <small class="geqv">≈ ${fmt(num(p.monto),m)}</small><b>`:fmt(num(p.monto),m)}</b><p>${fd(p.fecha)} · ${esc(p.metodo||'')}${p.nota?' · '+esc(p.nota):''}${m&&m!=='PEN'&&!(p.orig&&p.orig.moneda==='PEN')&&(p.tc||tcDe(m))?' · ≈ '+fmt(aSoles(p.monto,m,p.tc),'PEN')+(p.tc?' (TC '+p.tc+')':''):''}</p></div><button class="btn sm" data-a="reciboPdf" data-id="${id}" data-p="${esc(p.id)}" aria-label="Constancia de pago en PDF">PDF</button><button class="x sm" data-a="borrarPago" data-id="${id}" data-p="${esc(p.id)}" data-c="1" data-cl="¿Borrar?" aria-label="Borrar pago">×</button></div>`).join(''):`<p class="hint">Sin pagos registrados.</p>`}
  <h4>Gastos de producción <button class="lnk" data-a="gasto" data-id="${id}">+ Agregar gasto</button></h4>
  ${gastosCirc(t)}
  ${gs.length?gs.map(g=>`<div class="it gi" data-a="editarG" data-id="${id}" data-p="${esc(g.id)}"><div><b>${g.orig?fmt(num(g.orig.monto),g.orig.moneda)+`</b> <small class="geqv">≈ ${fmt(num(g.monto),m)}</small><b>`:fmt(num(g.monto),m)}</b> <span class="cat">${esc(g.cat||'Otros')}</span><p>${g.det?esc(g.det)+' · ':''}${fd(g.fecha)}${g.por?' · pagó '+esc(g.por):''}</p><p class="tags">${g.reemb?'<span class="tag">Lo reembolsa el cliente</span>':''}${g.por&&!g.dev?`<span class="tag warn">Por devolver a ${esc(g.por)}</span>`:''}${g.por&&g.dev?'<span class="tag">Devuelto</span>':''}</p></div>${g.foto?`<button class="btn sm" data-a="foto" data-id="${id}" data-p="${esc(g.id)}">Ver foto</button>`:''}</div>`).join(''):''}
@@ -877,14 +877,20 @@ function fPago(id,pid){
  const sal=pe?r2(saldo(t)+num(pe.monto)):saldo(t);
  const def=pe?num(pe.monto):nx&&nx.tipo!=='entrega'?nx.falta:sal;
  const atajos=[];if(!pe){if(nx&&nx.tipo!=='entrega'&&Math.abs(nx.falta-sal)>0.004)atajos.push([nx.concepto,nx.falta]);atajos.push(['Todo el saldo',sal])}
- const sim=(fmtR(0,m).match(/^[^\d\s -]+/)||[m])[0];
- let ex=String(r2(def)),fresco=true,fecha=pe?pe.fecha||hoy():hoy(),metodo=pe?pe.metodo||'Otro':'Yape';
+ const simDe=mm=>(fmtR(0,mm).match(/^[^\d\s -]+/)||[mm])[0];
+ // Moneda en que llegó el pago: la del trabajo o la otra (soles ↔ dólares); se guarda convertido a la del trabajo
+ const otraM=m==='PEN'?'USD':'PEN',extM=m==='PEN'?'USD':m;
+ let mSel=pe&&pe.orig?pe.orig.moneda:m,tcP=pe&&pe.orig?num(pe.orig.tc):tcDe(extM);
+ const aTrab=v=>mSel===m?r2(v):convGasto(v,mSel,m,tcP),deTrab=v=>mSel===m?r2(v):convGasto(v,m,mSel,tcP);
+ let ex=String(pe&&pe.orig?r2(num(pe.orig.monto)):r2(def)),fresco=true,fecha=pe?pe.fecha||hoy():hoy(),metodo=pe?pe.metodo||'Otro':'Yape';
  const K=(v,l,cls='')=>`<button type="button" class="k ${cls}" data-k="${v}"${l?` aria-label="${l}"`:''}>${v==='del'?ic('del'):v==='fecha'?ic('calk'):v==='ok'?ic('check'):v}</button>`;
  abrir(cab(pe?'Editar pago':'Registrar pago',`Saldo ${fmt(sal,m)}`)+`<form class="pg" novalidate>
   <div class="pgs"><div class="pgl"><span>Del trabajo</span><b>${esc(t.titulo)}</b><i class="pgi">${ic('film')}</i></div>
   <label class="pgr"><span>A cuenta</span><b id="pmt">${esc(metodo)}</b><select name="metodo" id="pt" aria-label="Método de pago">${opts(METODOS.map(x=>[x,x]),metodo)}</select><i class="pgi sq">${ic('card')}</i></label></div>
   ${atajos.length?`<div class="pchips">${atajos.map(([l,v])=>`<button type="button" class="chip" data-v="${v}"><span>${esc(l)}</span><b>${fmt(v,m)}</b></button>`).join('')}</div>`:''}
+  <div class="pmon" role="radiogroup" aria-label="Moneda del pago">${[m,otraM].map(x=>`<button type="button" role="radio" class="chip" data-mon="${x}" aria-checked="${x===mSel}">${esc(simDe(x))} ${esc(nomMon(x))}</button>`).join('')}</div>
   <div class="pmonto" aria-live="polite"><span class="ptipo" id="ptp"></span><output id="pval"></output><small class="pres" id="pres"></small></div>
+  <div class="ptc" id="ptcw" hidden><label for="ptcv">Tipo de cambio</label><input id="ptcv" inputmode="decimal" value="${esc(tcP||'')}" aria-label="Soles por ${extM==='EUR'?'euro':'dólar'}"><span id="peq"></span></div>
   <div class="pfecha"><label for="pf">Fecha del pago</label><input type="date" id="pf" value="${esc(fecha)}" max="${esc(sumarDias(hoy(),365))}"><span id="pfb">${fLarga(fecha)}</span></div>
   <label class="vh" for="pn">Notas</label><input id="pn" class="pnota" name="nota" placeholder="Notas…" autocomplete="off" value="${esc(pe?pe.nota||'':nx?nx.concepto:'')}">
   <div class="kp">${K('÷','Dividir')}${K('7')}${K('8')}${K('9')}${K('del','Borrar')}${K('×','Multiplicar')}${K('4')}${K('5')}${K('6')}${K('fecha','Cambiar fecha')}${K('−','Restar')}${K('1')}${K('2')}${K('3')}${K('ok',pe?'Guardar cambios':'Guardar pago','ok')}${K('+','Sumar')}${K('C','Borrar todo')}${K('0')}${K('.','Punto decimal')}</div>
@@ -892,8 +898,16 @@ function fPago(id,pid){
   <p class="err" id="perr"></p>
   <button type="button" class="lnk pvolver" data-a="verT" data-id="${id}">Volver al trabajo</button></form>`,{mount:s=>{
   const F=s.querySelector('form'),out=s.querySelector('#pval'),tp=s.querySelector('#ptp'),rs=s.querySelector('#pres'),err=s.querySelector('#perr'),pf=s.querySelector('#pf');
-  const tipo=v=>{if(pe)return 'Pago';if(Math.abs(v-sal)<0.005)return 'Cancelación';if(nx&&nx.tipo!=='entrega'&&Math.abs(v-nx.falta)<0.005)return nx.concepto;return 'Abono'};
-  const pinta=()=>{const v=calcExpr(ex),op=/[+\-*/×÷−]/.test(ex.replace(/^-/,''));out.innerHTML=`${esc(ex||'0')} <small>${esc(sim)}</small>`;rs.textContent=op&&isFinite(v)?'= '+fmtR(v,m):'';tp.textContent=isFinite(v)?tipo(v):'';err.textContent='';s.querySelectorAll('.pchips .chip').forEach(c=>c.classList.toggle('on',isFinite(v)&&Math.abs(+c.dataset.v-v)<0.005))};
+  const tipo=v=>{if(pe)return 'Pago';const j=aTrab(v);if(Math.abs(j-sal)<0.01)return 'Cancelación';if(nx&&nx.tipo!=='entrega'&&Math.abs(j-nx.falta)<0.01)return nx.concepto;return 'Abono'};
+  const tcw=s.querySelector('#ptcw'),tci=s.querySelector('#ptcv');
+  const pinta=()=>{const v=calcExpr(ex),op=/[+\-*/×÷−]/.test(ex.replace(/^-/,''));out.innerHTML=`${esc(ex||'0')} <small>${esc(simDe(mSel))}</small>`;rs.textContent=op&&isFinite(v)?'= '+fmtR(v,mSel):'';tp.textContent=isFinite(v)?tipo(v):'';err.textContent='';
+   tcw.hidden=mSel===m;if(mSel!==m)s.querySelector('#peq').textContent=tcP>0?(isFinite(v)&&v>0?'≈ '+fmtR(aTrab(v),m):''):'Falta el tipo de cambio';
+   s.querySelectorAll('.pmon [data-mon]').forEach(b=>b.setAttribute('aria-checked',String(b.dataset.mon===mSel)));
+   s.querySelectorAll('.pchips .chip').forEach(c=>c.classList.toggle('on',isFinite(v)&&Math.abs(+c.dataset.v-aTrab(v))<0.01))};
+  s.querySelector('.pmon').addEventListener('click',async e=>{const b=e.target.closest('[data-mon]');if(!b||b.dataset.mon===mSel)return;
+   if(!(tcP>0)){await actualizarTC(true);tcP=tcDe(extM);tci.value=tcP||''}
+   const v=calcExpr(ex),j=isFinite(v)?aTrab(v):0;mSel=b.dataset.mon;if(j>0&&tcP>0){ex=String(deTrab(j));fresco=true}pinta()});
+  tci.addEventListener('input',()=>{tcP=num(tci.value);pinta()});
   const tecla=k=>{const ops='+−×÷';
    if(k==='C'){ex='0';fresco=true}
    else if(k==='del'){ex=fresco?'0':ex.slice(0,-1)||'0';fresco=false}
@@ -908,9 +922,12 @@ function fPago(id,pid){
   pf.addEventListener('change',alCambiarFecha);pf.addEventListener('input',alCambiarFecha);
   s.querySelector('#pt').addEventListener('change',e=>{metodo=e.target.value;s.querySelector('#pmt').textContent=metodo});
   s.querySelector('.kp').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(b)tecla(b.dataset.k)});
-  const ch=s.querySelector('.pchips');ch&&ch.addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(b){ex=String(r2(+b.dataset.v));fresco=true;pinta()}});
-  const enviar=()=>{const v=calcExpr(ex);if(!(v>0)){err.textContent='Escribe un monto mayor a cero.';return}
-   const D=new FormData(F);const datos={monto:v,fecha:fecha||hoy(),metodo:metodo||'Otro',nota:String(D.get('nota')||'').trim()};if(m!=='PEN'&&tcDe(m)>0&&!(pe&&pe.tc))datos.tc=tcDe(m);
+  const ch=s.querySelector('.pchips');ch&&ch.addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(b){ex=String(deTrab(+b.dataset.v));fresco=true;pinta()}});
+  const enviar=()=>{const v0=calcExpr(ex);if(!(v0>0)){err.textContent='Escribe un monto mayor a cero.';return}
+   if(mSel!==m&&!(tcP>0)){err.textContent='Escribe el tipo de cambio.';tci.focus();return}
+   const v=aTrab(v0);
+   const D=new FormData(F);const datos={monto:v,fecha:fecha||hoy(),metodo:metodo||'Otro',nota:String(D.get('nota')||'').trim(),orig:mSel!==m?{monto:r2(v0),moneda:mSel,tc:tcP}:null};
+   if(m!=='PEN'){if(mSel==='PEN')datos.tc=tcP;else if(tcDe(m)>0&&!(pe&&pe.tc))datos.tc=tcDe(m)}
    document.removeEventListener('keydown',kb);
    const eraCot=(S.trabajos.find(x=>x.id===id)||{}).estadoProd==='cotizado'&&!pe;
    mutT(id,n=>{n.pagos=n.pagos||[];if(pe){const k=n.pagos.findIndex(x=>x.id===pe.id);if(k>=0)Object.assign(n.pagos[k],datos)}else n.pagos.push({id:uid(),...datos});if(!pe)confirmarT(n);if(D.get('entregar')){n.estadoProd='entregado';n.entregadoEl=hoy()}}).then(()=>{if(eraCot)syncCal(id)});
@@ -918,7 +935,7 @@ function fPago(id,pid){
   F.addEventListener('submit',e=>{e.preventDefault();enviar()});
   const mapa={'*':'×','x':'×','X':'×','/':'÷','-':'−','+':'+',',':'.','.':'.','Backspace':'del','Delete':'C','Escape':null};
   function kb(e){if(!document.body.contains(F)){document.removeEventListener('keydown',kb);return}
-   const tg=e.target;if(tg&&(tg.id==='pn'||tg.tagName==='SELECT'||tg.type==='date')){if(e.key==='Enter'&&tg.id==='pn'){e.preventDefault();enviar()}return}
+   const tg=e.target;if(tg&&(tg.id==='pn'||tg.id==='ptcv'||tg.tagName==='SELECT'||tg.type==='date')){if(e.key==='Enter'&&tg.id==='pn'){e.preventDefault();enviar()}return}
    if(e.metaKey||e.ctrlKey||e.altKey)return;
    if(e.key==='Enter'){e.preventDefault();enviar();return}
    const k=/^\d$/.test(e.key)?e.key:mapa[e.key];if(k){e.preventDefault();tecla(k)}}
@@ -1039,7 +1056,8 @@ async function hacerPdf(tipo,t,p){
  fila('Cliente',c?c.nombre:'—');if(c&&c.doc)fila('RUC / DNI',c.doc);if(nomArt(t))fila('Artista o grupo',nomArt(t));fila('Trabajo',t.titulo);if(temasTxt(t))fila('Temas',temasTxt(t)+(t.temasNom?' ('+t.temasNom+')':''));if(t.fecha)fila('Fecha del trabajo',fd(t.fecha));
  y+=8;linea();
  if(tipo==='recibo'){
-  txt('Monto recibido',M,y+6,{s:11,c:[90,100,110]});txt(fmtR(num(p.monto),m),W-M,y+10,{s:26,b:1,r:1,c:[5,18,41]});y+=44;
+  txt('Monto recibido',M,y+6,{s:11,c:[90,100,110]});txt(p.orig?fmtR(num(p.orig.monto),p.orig.moneda):fmtR(num(p.monto),m),W-M,y+10,{s:26,b:1,r:1,c:[5,18,41]});y+=44;
+  if(p.orig)fila('Equivale a',fmtR(num(p.monto),m)+' (tipo de cambio '+p.orig.tc+')');
   fila('Fecha de pago',fd(p.fecha));fila('Método',p.metodo||'—');if(p.nota)fila('Concepto',p.nota);
   y+=8;linea();
   fila('Total del trabajo',fmtR(cobrarT(t),m));const hasta=(t.pagos||[]).filter(x=>(x.fecha||'')<(p.fecha||'')||((x.fecha||'')===(p.fecha||'')&&(t.pagos||[]).indexOf(x)<=(t.pagos||[]).indexOf(p))).reduce((a,x)=>a+num(x.monto),0);
@@ -2096,7 +2114,7 @@ async function enviarCot(t){
   <div class="acts"><a class="btn pri" id="cpWa" href="${esc(url)}" target="_blank" rel="noopener">${ic('wa')}Abrir WhatsApp</a><button class="btn" data-a="verT" data-id="${t.id}">Volver al trabajo</button></div>`,{mount:s=>{const a=s.querySelector('#cpWa');a&&a.addEventListener('click',()=>marcarEnviada(t.id))}});
 }
 
-function textoRecibo(t,p){return ['CONSTANCIA DE PAGO',S.aj.negocio||'','','Cliente: '+nomCli(t),'Trabajo: '+t.titulo,'Monto recibido: '+fmtR(num(p.monto),t.moneda),'Fecha: '+fd(p.fecha),'Método: '+(p.metodo||''),p.nota?'Concepto: '+p.nota:'','Saldo pendiente: '+fmtR(saldo(t),t.moneda)].filter(x=>x!=='').join('\n')}
+function textoRecibo(t,p){return ['CONSTANCIA DE PAGO',S.aj.negocio||'','','Cliente: '+nomCli(t),'Trabajo: '+t.titulo,'Monto recibido: '+(p.orig?fmtR(num(p.orig.monto),p.orig.moneda)+' (equivale a '+fmtR(num(p.monto),t.moneda)+')':fmtR(num(p.monto),t.moneda)),'Fecha: '+fd(p.fecha),'Método: '+(p.metodo||''),p.nota?'Concepto: '+p.nota:'','Saldo pendiente: '+fmtR(saldo(t),t.moneda)].filter(x=>x!=='').join('\n')}
 
 /* ---------- clientes y ajustes ---------- */
 function fCliente(c){

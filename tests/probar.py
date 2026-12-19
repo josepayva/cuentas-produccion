@@ -881,6 +881,38 @@ async def gasto_en_soles(p):
     comprobar(not pg.errores, 'sin errores de JavaScript: ' + '; '.join(pg.errores))
     await b.close()
 
+@prueba
+async def pago_en_soles(p):
+    b, ctx, pg = await nueva(p)
+    await ctx.route('https://open.er-api.com/**', lambda r: r.fulfill(json={'result': 'success', 'rates': {'USD': 1, 'PEN': 3.47, 'EUR': 0.92}}))
+    await nuevo_trabajo(pg, titulo='Clip USA', artista='Banda USA', monto='700')
+    await pg.click('#sheet [data-a=editarT]'); await pg.wait_for_timeout(300)
+    await pg.select_option('#fm', 'USD'); await pg.wait_for_timeout(200); await pg.fill('#fo', '700')
+    await pg.click('#sheet form button[type=submit]'); await pg.wait_for_timeout(1500)
+    await pg.click('#sheet [data-a=pago]'); await pg.wait_for_timeout(300)
+    comprobar(await pg.locator('.pmon [data-mon]').count() == 2 and await pg.get_attribute('.pmon [data-mon=USD]', 'aria-checked') == 'true' and await pg.is_hidden('#ptcw'), 'el pago empieza en dólares y deja elegir soles')
+    await pg.click('.pmon [data-mon=PEN]'); await pg.wait_for_timeout(300)
+    out = (await pg.inner_text('#pval')).replace(chr(160), ' ')
+    comprobar('S/' in out and await pg.is_visible('#ptcw') and await pg.input_value('#ptcv') == '3.47', 'al elegir soles pide el cambio: ' + out)
+    for k in ['C', '1', '0', '0', '0']:
+        await pg.click(f'#sheet .k[data-k="{k}"]')
+    comprobar('288.18' in await pg.inner_text('#peq'), 'muestra cuánto es en dólares: ' + await pg.inner_text('#peq'))
+    await pg.click('#sheet .k[data-k="ok"]'); await pg.wait_for_timeout(600)
+    t = servidor(await estado(pg), 'trabajos')[0]; q = t['pagos'][0]
+    comprobar(q['monto'] == 288.18 and q['orig'] == {'monto': 1000, 'moneda': 'PEN', 'tc': 3.47} and q['tc'] == 3.47, 'se guarda en dólares con el monto en soles: ' + str(q))
+    det = (await pg.inner_text('#sheet')).replace(chr(160), ' ')
+    comprobar('S/ 1,000.00' in det and '288.18' in det and '411.82' in det, 'el trabajo muestra S/ 1,000, su equivalente y el saldo en dólares')
+    await pg.click('#sheet [data-a=pago]'); await pg.wait_for_timeout(300)
+    await pg.click('.pmon [data-mon=PEN]'); await pg.wait_for_timeout(200)
+    await pg.click('#sheet .pchips .chip'); await pg.wait_for_timeout(100)
+    comprobar('1,429.02' in (await pg.inner_text('#pval')).replace(chr(160), ' ').replace('1429.02', '1,429.02') or '1429.02' in await pg.inner_text('#pval'), '“Todo el saldo” se pasa a soles: ' + await pg.inner_text('#pval'))
+    comprobar(await pg.inner_text('#ptp') == 'Cancelación', 'lo reconoce como cancelación del saldo')
+    await pg.click('#sheet .k[data-k="ok"]'); await pg.wait_for_timeout(600)
+    t = servidor(await estado(pg), 'trabajos')[0]
+    comprobar(abs(sum(x['monto'] for x in t['pagos']) - 700) < 0.02, 'el trabajo queda cobrado completo')
+    comprobar(not pg.errores, 'sin errores de JavaScript: ' + '; '.join(pg.errores))
+    await b.close()
+
 async def main():
     nombres = sys.argv[1:] or list(PRUEBAS)
     async with async_playwright() as p:
