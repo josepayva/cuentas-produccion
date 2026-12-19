@@ -850,6 +850,37 @@ async def elegir_guardados(p):
     comprobar(not pg.errores, 'sin errores de JavaScript: ' + '; '.join(pg.errores))
     await b.close()
 
+@prueba
+async def gasto_en_soles(p):
+    b, ctx, pg = await nueva(p)
+    await ctx.route('https://open.er-api.com/**', lambda r: r.fulfill(json={'result': 'success', 'rates': {'USD': 1, 'PEN': 3.47, 'EUR': 0.92}}))
+    await nuevo_trabajo(pg, titulo='Clip USA', artista='Banda USA', monto='700')
+    await pg.click('#sheet [data-a=editarT]'); await pg.wait_for_timeout(300)
+    await pg.select_option('#fm', 'USD'); await pg.wait_for_timeout(200); await pg.fill('#fo', '700')
+    await pg.click('#sheet form button[type=submit]'); await pg.wait_for_timeout(1500)
+    tid = servidor(await estado(pg), 'trabajos')[0]['id']
+    await pg.click(f'#sheet [data-a=gasto][data-id="{tid}"]'); await pg.wait_for_timeout(300)
+    comprobar(await pg.input_value('#gmo') == 'USD' and await pg.is_hidden('#gconv'), 'en un trabajo en dólares el gasto empieza en dólares')
+    await pg.select_option('#gmo', 'PEN'); await pg.fill('#gm', '100'); await pg.wait_for_timeout(100)
+    comprobar(await pg.is_visible('#gconv') and await pg.input_value('#gtc') == '3.47' and 'US$' in (await pg.inner_text('#geq')).replace('USD', 'US$') and '28.82' in await pg.inner_text('#geq'), 'al elegir soles muestra la equivalencia: ' + await pg.inner_text('#geq'))
+    await pg.fill('#gd', 'Taxi')
+    await pg.click('#sheet form button[type=submit]'); await pg.wait_for_timeout(600)
+    t = servidor(await estado(pg), 'trabajos')[0]; g = t['gastos'][0]
+    comprobar(g['monto'] == 28.82 and g['orig'] == {'monto': 100, 'moneda': 'PEN', 'tc': 3.47}, 'se guarda convertido con el monto en soles: ' + str(g))
+    det = (await pg.inner_text('#sheet')).replace(chr(160), ' ')
+    comprobar('S/ 100.00' in det and '28.82' in det, 'el trabajo muestra S/ 100 y su equivalente')
+    await pg.click('#sheet .gi'); await pg.wait_for_timeout(300)
+    comprobar(await pg.input_value('#gmo') == 'PEN' and await pg.input_value('#gm') == '100' and await pg.input_value('#gtc') == '3.47', 'al editar conserva soles y el cambio')
+    await pg.fill('#gtc', '3.5'); await pg.click('#sheet form button[type=submit]'); await pg.wait_for_timeout(500)
+    g = servidor(await estado(pg), 'trabajos')[0]['gastos'][0]
+    comprobar(g['monto'] == 28.57 and g['orig']['tc'] == 3.5, 'se puede usar el cambio que se pagó')
+    await pg.click(f'#sheet [data-a=gasto][data-id="{tid}"]'); await pg.wait_for_timeout(300)
+    await pg.fill('#gm', '40'); await pg.click('#sheet form button[type=submit]'); await pg.wait_for_timeout(500)
+    gs = servidor(await estado(pg), 'trabajos')[0]['gastos']
+    comprobar(any(x['monto'] == 40 and not x.get('orig') for x in gs), 'un gasto en dólares se guarda tal cual')
+    comprobar(not pg.errores, 'sin errores de JavaScript: ' + '; '.join(pg.errores))
+    await b.close()
+
 async def main():
     nombres = sys.argv[1:] or list(PRUEBAS)
     async with async_playwright() as p:

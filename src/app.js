@@ -121,7 +121,7 @@ const otrasMonedas=()=>[...new Set([...S.trabajos.map(t=>t.moneda||'PEN'),...S.g
 // Copia de un trabajo en soles: pagos con su propio tipo de cambio (si se guardó), lo demás con el de hoy
 function enSoles(t){const mon=t.moneda||'PEN';if(mon==='PEN')return t;const k=tcDe(mon),c=v=>r2(num(v)*k);
  return {...t,moneda:'PEN',total:c(t.total),adelantoReq:c(t.adelantoReq),cuotas:(t.cuotas||[]).map(q=>({...q,monto:c(q.monto)})),
-  pagos:(t.pagos||[]).map(p=>({...p,monto:aSoles(p.monto,mon,p.tc)})),gastos:(t.gastos||[]).map(g=>({...g,monto:c(g.monto)})),
+  pagos:(t.pagos||[]).map(p=>({...p,monto:aSoles(p.monto,mon,p.tc)})),gastos:(t.gastos||[]).map(g=>({...g,monto:g.orig&&g.orig.moneda==='PEN'?r2(num(g.orig.monto)):c(g.monto)})),
   equipo:(t.equipo||[]).map(e=>({...e,acordado:c(e.acordado),pagos:(e.pagos||[]).map(p=>({...p,monto:c(p.monto)}))})),presupuesto:Object.fromEntries(Object.entries(t.presupuesto||{}).map(([kk,v])=>[kk,c(v)]))}}
 const gEnSoles=g=>(g.moneda||'PEN')==='PEN'?g:{...g,monto:aSoles(g.monto,g.moneda),moneda:'PEN'};
 async function actualizarTC(forzar){
@@ -621,7 +621,7 @@ function dTrabajo(id){
  ${ps.length?ps.map(p=>`<div class="it gi" data-a="editarPago" data-id="${id}" data-p="${esc(p.id)}"><div><b>${fmt(num(p.monto),m)}</b><p>${fd(p.fecha)} · ${esc(p.metodo||'')}${p.nota?' · '+esc(p.nota):''}${m&&m!=='PEN'&&(p.tc||tcDe(m))?' · ≈ '+fmt(aSoles(p.monto,m,p.tc),'PEN')+(p.tc?' (TC '+p.tc+')':''):''}</p></div><button class="btn sm" data-a="reciboPdf" data-id="${id}" data-p="${esc(p.id)}" aria-label="Constancia de pago en PDF">PDF</button><button class="x sm" data-a="borrarPago" data-id="${id}" data-p="${esc(p.id)}" data-c="1" data-cl="¿Borrar?" aria-label="Borrar pago">×</button></div>`).join(''):`<p class="hint">Sin pagos registrados.</p>`}
  <h4>Gastos de producción <button class="lnk" data-a="gasto" data-id="${id}">+ Agregar gasto</button></h4>
  ${gastosCirc(t)}
- ${gs.length?gs.map(g=>`<div class="it gi" data-a="editarG" data-id="${id}" data-p="${esc(g.id)}"><div><b>${fmt(num(g.monto),m)}</b> <span class="cat">${esc(g.cat||'Otros')}</span><p>${g.det?esc(g.det)+' · ':''}${fd(g.fecha)}${g.por?' · pagó '+esc(g.por):''}</p><p class="tags">${g.reemb?'<span class="tag">Lo reembolsa el cliente</span>':''}${g.por&&!g.dev?`<span class="tag warn">Por devolver a ${esc(g.por)}</span>`:''}${g.por&&g.dev?'<span class="tag">Devuelto</span>':''}</p></div>${g.foto?`<button class="btn sm" data-a="foto" data-id="${id}" data-p="${esc(g.id)}">Ver foto</button>`:''}</div>`).join(''):''}
+ ${gs.length?gs.map(g=>`<div class="it gi" data-a="editarG" data-id="${id}" data-p="${esc(g.id)}"><div><b>${g.orig?fmt(num(g.orig.monto),g.orig.moneda)+`</b> <small class="geqv">≈ ${fmt(num(g.monto),m)}</small><b>`:fmt(num(g.monto),m)}</b> <span class="cat">${esc(g.cat||'Otros')}</span><p>${g.det?esc(g.det)+' · ':''}${fd(g.fecha)}${g.por?' · pagó '+esc(g.por):''}</p><p class="tags">${g.reemb?'<span class="tag">Lo reembolsa el cliente</span>':''}${g.por&&!g.dev?`<span class="tag warn">Por devolver a ${esc(g.por)}</span>`:''}${g.por&&g.dev?'<span class="tag">Devuelto</span>':''}</p></div>${g.foto?`<button class="btn sm" data-a="foto" data-id="${id}" data-p="${esc(g.id)}">Ver foto</button>`:''}</div>`).join(''):''}
  ${catsUsadas.length?(presTot>0?`<div class="pv"><span class="h">Categoría</span><span class="h">Presupuesto</span><span class="h">Gastado</span>${catsUsadas.map(k=>{const p=num(pres[k]),r=realCat(k);return `<span>${esc(k)}</span><span>${p>0?fmt(p,m):'—'}</span><span class="${p>0&&r>p?'red':''}">${fmt(r,m)}</span>`}).join('')}<span class="t">Total</span><span class="t">${fmt(presTot,m)}</span><span class="t ${gastosT(t)>presTot?'red':''}">${fmt(gastosT(t),m)}</span></div>`:`<div class="pv pv2"><span class="h">Categoría</span><span class="h">Gastado</span>${catsUsadas.map(k=>`<span>${esc(k)}</span><span>${fmt(realCat(k),m)}</span>`).join('')}<span class="t">Total</span><span class="t">${fmt(gastosT(t),m)}</span></div>`):''}
  <h4>Pagos al equipo <button class="lnk" data-a="nuevoEq" data-id="${id}">+ Agregar persona</button></h4>
  ${(t.equipo||[]).length?(t.equipo||[]).map(q=>{const f=eqFalta(q);return `<div class="it gi" data-a="editarEq" data-id="${id}" data-p="${esc(q.id)}"><div><b>${esc(q.persona||'Sin nombre')}</b>${q.rol?` <span class="cat">${esc(q.rol)}</span>`:''}<p>Acordado ${fmt(num(q.acordado),m)} · pagado ${fmt(eqPagadoP(q),m)}</p></div>${f>0.004?`<span class="tag warn">Falta ${fmt(f,m)}</span>`:num(q.acordado)>0?'<span class="tag">Pagado ✓</span>':''}</div>`}).join('')+`<p class="hint">Total del equipo: ${fmt(eqAcordado(t),m)}${(t.equipo||[]).some(q=>eqFalta(q)>0.004)?' · por pagar '+fmt(r2((t.equipo||[]).reduce((a,q)=>a+eqFalta(q),0)),m):''}</p>`:`<p class="hint">Anota lo acordado con camarógrafos, editores o asistentes y lo que ya les pagaste; se resta de la ganancia.</p>`}
@@ -935,6 +935,12 @@ function elegirParaPago(){
 /* ---------- gastos ---------- */
 function infoRodaje(t,h){const ds=diasRodaje(t);if(!ds.length)return{dist:9999,txt:''};const k=ds.findIndex(d=>d.fecha===h);if(k>=0)return{dist:0,hoy:true,txt:ds.length>1?`rodaje hoy · día ${k+1} de ${ds.length}`:'rodaje hoy'};let best=null;for(const d of ds){const x=Math.abs(dias(d.fecha,h));if(!best||x<best.x)best={x,f:d.fecha}}return{dist:best.x,txt:(best.f>h?'rodaje ':'rodó ')+fd(best.f).replace(/ \d{4}$/,'')}}
 function candidatosGasto(){const h=hoy(),pri=t=>t.estadoProd==='produccion'?0:t.estadoProd==='cotizado'?1:t.estadoProd==='entregado'?2:1;return S.trabajos.filter(t=>t.estadoProd!=='cancelado').map(t=>({t,r:infoRodaje(t,h)})).sort((a,b)=>(b.r.hoy?1:0)-(a.r.hoy?1:0)||pri(a.t)-pri(b.t)||a.r.dist-b.r.dist).map(x=>({...x.t,_rod:x.r.txt,_hoy:!!x.r.hoy}))}
+// Gastos en otra moneda: se guardan convertidos a la moneda del trabajo, con el monto original y el cambio usado
+const simMon=m=>m==='PEN'?'S/':m==='USD'?'US$':m==='EUR'?'€':m;
+const nomMon=m=>m==='PEN'?'soles':m==='USD'?'dólares':m==='EUR'?'euros':m;
+const monsGasto=t=>[...new Set([t.moneda||'PEN','PEN','USD',...((t.gastos||[]).map(g=>g.orig&&g.orig.moneda).filter(Boolean))])];
+// k = soles por unidad de la moneda que no es el sol
+function convGasto(v,de,a,k){if(de===a)return r2(v);const ps=de==='PEN'?v:v*k;return r2(a==='PEN'?ps:ps/(de==='PEN'?k:(tcDe(a)||k)))}
 function fGasto(tid,gid,catPre){
  const rapido=!tid;
  if(rapido){const cs=candidatosGasto();if(!cs.length){toast('Primero registra un trabajo.');return}tid=cs[0].id}
@@ -946,7 +952,8 @@ function fGasto(tid,gid,catPre){
  abrir(cab(g0?'Editar gasto':'Registrar gasto',rapido?'':esc(t.titulo))+`<form novalidate>
   ${rapido?(()=>{const cs=candidatosGasto();return `<label for="gt">Trabajo</label><select id="gt" name="trabajo">${opts(cs.map(x=>[x.id,x.titulo+(x._rod?' · '+x._rod:'')+' · '+nomCli(x)]),tid)}</select><p class="hint" id="gth">${cs[0]._hoy?'Elegido porque hoy es día de rodaje de este trabajo. Cámbialo si el gasto es de otro.':'Hoy no hay rodaje: se eligió el trabajo con el rodaje más cercano. Cámbialo si el gasto es de otro.'}</p>`})():''}
   <label>Categoría</label><div class="cats">${CATS.map(k=>`<label><input type="radio" name="cat" value="${k}"${(g.cat||'Otros')===k?' checked':''}><span>${k}</span></label>`).join('')}</div>
-  <div class="g2"><div><label for="gm">Monto <span class="req">*</span></label><input id="gm" name="monto" inputmode="decimal" value="${num(g.monto)>0?esc(g.monto):''}" placeholder="0.00"></div><div><label for="gf">Fecha</label><input id="gf" name="fecha" type="date" value="${esc(g.fecha||hoy())}"></div></div>
+  <div class="g2"><div><label for="gm">Monto <span class="req">*</span></label><div class="gmon"><select id="gmo" name="gmon" aria-label="Moneda del gasto">${opts(monsGasto(t).map(x=>[x,simMon(x)]),(g.orig&&g.orig.moneda)||t.moneda||'PEN')}</select><input id="gm" name="monto" inputmode="decimal" value="${g.orig?esc(g.orig.monto):num(g.monto)>0?esc(g.monto):''}" placeholder="0.00"></div></div><div><label for="gf">Fecha</label><input id="gf" name="fecha" type="date" value="${esc(g.fecha||hoy())}"></div></div>
+  <div id="gconv" hidden><div class="g2"><div><label for="gtc">Tipo de cambio <span class="hint" style="font-weight:400">(soles por dólar)</span></label><input id="gtc" name="gtc" inputmode="decimal" value="${esc((g.orig&&g.orig.tc)||'')}"></div><div><label>Equivale a</label><p class="gequiv" id="geq"></p></div></div><p class="hint">El trabajo se lleva en ${esc(nomMon(t.moneda||'PEN'))}: el gasto se suma convertido. Pon el cambio que pagaste si es otro.</p></div>
   <label for="gd">Detalle (opcional)</label><input id="gd" name="det" value="${esc(g.det||'')}" placeholder="Ej. Taxi al local, 2 noches en Cusco">
   <label for="gp">¿Quién lo pagó?</label><input id="gp" name="por" list="eq" value="${esc(g.por||'')}" placeholder="Déjalo vacío si salió de la caja"><datalist id="eq">${eq.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
   <label class="chk" id="gdv" ${g.por?'':'hidden'}><input type="checkbox" name="dev"${g.dev?' checked':''}> Ya se le devolvió el dinero</label>
@@ -960,13 +967,23 @@ function fGasto(tid,gid,catPre){
   const F=s.querySelector('form'),err=s.querySelector('#gerr');
   if(catPre&&!g0)setTimeout(()=>{const i=s.querySelector('#gm');i&&i.focus()},60);
   s.querySelector('#gp').addEventListener('input',e=>{s.querySelector('#gdv').hidden=!e.target.value.trim()});
+  const gmo=s.querySelector('#gmo'),gtc=s.querySelector('#gtc'),gconv=s.querySelector('#gconv');
+  const monJ=()=>{const sel=s.querySelector('#gt');const tj=sel?S.trabajos.find(x=>x.id===sel.value):t;return (tj&&tj.moneda)||'PEN'};
+  const conv=()=>{const de=gmo.value,a=monJ(),otra=de!==a;gconv.hidden=!otra;if(!otra)return;
+   const ext=de==='PEN'?a:de;if(!num(gtc.value))gtc.value=tcDe(ext)||'';if(!num(gtc.value)&&!conv.buscando){conv.buscando=1;actualizarTC(true).then(()=>{if(!num(gtc.value)&&tcDe(ext))gtc.value=tcDe(ext);conv()})}const k=num(gtc.value),v=num(s.querySelector('#gm').value);
+   s.querySelector('#gtc').previousElementSibling.firstChild.textContent='Tipo de cambio ';s.querySelector('#gtc').previousElementSibling.querySelector('.hint').textContent='(soles por '+(ext==='EUR'?'euro':'dólar')+')';
+   s.querySelector('#geq').textContent=k>0&&v>0?fmtR(convGasto(v,de,a,k),a):k>0?'—':'Falta el tipo de cambio'};
+  gmo.addEventListener('change',()=>{gtc.value='';conv()});gtc.addEventListener('input',conv);s.querySelector('#gm').addEventListener('input',conv);
+  const gtSel=s.querySelector('#gt');if(gtSel)gtSel.addEventListener('change',()=>{gtc.value='';conv()});conv();
   s.querySelector('#gi').addEventListener('change',async e=>{const f=e.target.files&&e.target.files[0];if(!f)return;err.textContent='Preparando foto…';try{img=await comprimir(f);const p=s.querySelector('#gprev');p.src=img;p.hidden=false;err.textContent=''}catch(x){img=null;err.textContent='No se pudo leer esa imagen. Prueba con otra foto.'}});
   F.addEventListener('submit',e=>{e.preventDefault();const D=new FormData(F);const v=num(D.get('monto'));
    if(v<=0){err.textContent='Escribe un monto mayor a cero.';return}
    const destino=rapido?D.get('trabajo'):tid;
    quitar=!!D.get('quitar');
    const por=String(D.get('por')||'').trim();
-   const ng={...g,cat:D.get('cat')||'Otros',monto:v,fecha:D.get('fecha')||hoy(),det:String(D.get('det')||'').trim(),por,dev:por?!!D.get('dev'):false,reemb:!!D.get('reemb')};
+   const de=String(D.get('gmon')||''),a=(S.trabajos.find(x=>x.id===destino)||t).moneda||'PEN';let monto=v,orig=null;
+   if(de&&de!==a){const k=num(D.get('gtc'));if(!(k>0)){err.textContent='Escribe el tipo de cambio para convertir el gasto.';return}monto=convGasto(v,de,a,k);orig={monto:v,moneda:de,tc:k}}
+   const ng={...g,cat:D.get('cat')||'Otros',monto,orig,fecha:D.get('fecha')||hoy(),det:String(D.get('det')||'').trim(),por,dev:por?!!D.get('dev'):false,reemb:!!D.get('reemb')};
    if(img)ng.foto=true;else if(quitar){ng.foto=false;borrarFoto(g.id)}
    mutT(destino,n=>{n.gastos=n.gastos||[];const i=n.gastos.findIndex(x=>x.id===ng.id);if(i>=0)n.gastos[i]=ng;else n.gastos.push(ng)});
    if(img)guardarFoto(ng.id,destino,img).catch(()=>{});
