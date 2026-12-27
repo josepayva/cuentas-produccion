@@ -600,6 +600,7 @@ table.desg tr.aho td{color:var(--verde);font-weight:650;text-align:left;border:0
 .sug[hidden]{display:none!important}
 .gmon{display:flex;gap:6px}.gmon select{width:86px!important;flex:none;padding-left:10px;padding-right:4px}.gmon input{flex:1;min-width:0}.gequiv{margin:10px 0 0;font-weight:700;font-size:17px}.geqv{color:var(--mute);font-weight:500;margin-right:6px}#gconv[hidden]{display:none!important}
 .pmon{display:flex;gap:8px;justify-content:center;margin:6px 0 0}.pmon .chip[aria-checked=true]{background:var(--acc,#3b82f6);color:#fff;border-color:transparent}.ptc{display:flex;align-items:center;justify-content:center;gap:8px;margin:2px 0 6px;font-size:14px;color:var(--mute)}.ptc label{margin:0;font-weight:500}.ptc input{width:86px;padding:6px 10px;text-align:center}.ptc #peq{font-weight:700;color:inherit}#ptcw[hidden]{display:none!important}
+.edd{flex-basis:100%;margin:2px 0 4px}
 </style>
 </head>
 <body>
@@ -625,7 +626,7 @@ table.desg tr.aho td{color:var(--verde);font-weight:650;text-align:left;border:0
 <script src="vendor/supabase.js"></script>
 <script src="plataforma.js"></script>
 <script>
-const APP_VER='19/12/2026 08:53 · 52c608a';
+const APP_VER='27/12/2026 11:49 · e164479';
 {
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -869,9 +870,24 @@ function msgT(t){
 }
 const waT=t=>{const c=cli(t.clienteId);return `https://wa.me/${waNum(c&&c.telefono)}?text=${encodeURIComponent(msgT(t))}`};
 function waC(c){const ts=activos().filter(t=>t.clienteId===c.id);const tot=monto(sumMon(ts,saldo),true);const l=ts.map(t=>`• ${t.titulo}: ${fmtR(saldo(t),t.moneda)}`).join('\n');return `https://wa.me/${waNum(c.telefono)}?text=${encodeURIComponent(`Hola ${primerNombre(c)}, ¿cómo estás? Te comparto el resumen de saldos pendientes:\n${l}\nTotal: ${tot.p}${tot.o?' '+tot.o:''}\nQuedo atento. ¡Gracias!`)}`}
+// Costo de cada servicio para el estado de cuenta. Si el descuento no se muestra (o el monto del trabajo no coincide
+// con la cotización), el monto del trabajo se reparte entre los servicios para que la suma cuadre.
+function detalleServicios(t){const c=t.cot,m=t.moneda||'PEN',tot=r2(num(t.total));if(!c||!(tot>0))return null;
+ let ps=[],r=null;
+ if(c.modo==='paquete'&&(c.partes||[]).length){r=calcPaquete(c,m);ps=c.partes.map(p=>({c:tituloParte(p),m:calcPrecio(p,m).total}))}
+ else if(c.modo==='modelo'){r=calcPrecio(c,m);ps=[{c:tituloParte(c),m:r2(r.total+((r.lineas.find(x=>x.esp)||{}).m*-1||0)-((c.adicional&&num(c.adicional.monto))||0))}]}
+ else if((c.items||[]).length){ps=c.items.filter(x=>num(x.precio)>0).map(x=>({c:(num(x.cant||1)>1?num(x.cant)+' × ':'')+(x.concepto||'Concepto'),m:r2(num(x.cant||1)*num(x.precio))}));r={total:r2(ps.reduce((a,x)=>a+x.m,0)),lineas:[]}}
+ if(!ps.length)return null;
+ const ad=c.adicional&&num(c.adicional.monto)>0?{c:c.adicional.motivo||'Adicional',m:r2(num(c.adicional.monto))}:null,es=(r.lineas||[]).find(x=>x.esp);
+ if(!ocultaDesc(c)&&Math.abs(r.total-tot)<0.01){const L=[...ps];if(ad)L.push(ad);if(es)L.push({c:es.c,m:es.m,desc:1});return L}
+ const base=[...ps,...(ad?[ad]:[])],suma=base.reduce((a,x)=>a+x.m,0)||1;let acc=0;
+ const ent=Number.isInteger(tot);return base.map((x,i)=>{const v=i===base.length-1?r2(tot-acc):ent?Math.round(x.m*tot/suma):r2(x.m*tot/suma);acc+=v;return {c:x.c,m:v}});
+}
+const conDetalle=t=>!!t.edDetalle&&!!detalleServicios(t);
 function textoT(t){
  const m=t.moneda,L=['ESTADO DE CUENTA'];if(S.aj.negocio)L.push(S.aj.negocio);L.push('');
  L.push('Cliente: '+nomCli(t));if(nomArt(t))L.push('Artista: '+nomArt(t));L.push('Trabajo: '+t.titulo);if(temasTxt(t))L.push('Temas: '+temasTxt(t)+(t.temasNom?' ('+t.temasNom+')':''));if(nDias(t)>1)L.push('Rodaje ('+nDias(t)+' días): '+textoDias(t,'; '));else if(t.fecha)L.push('Fecha del trabajo: '+fd(t.fecha));if(baseEntrega(t))L.push((t.entregadoEl?'Entregado: ':'Entrega: ')+fd(baseEntrega(t)));
+ if(conDetalle(t)){L.push('','Detalle del trabajo:');detalleServicios(t).forEach(x=>L.push(`• ${x.c}: ${x.m<0?'-':''}${fmtR(Math.abs(x.m),m)}`))}
  L.push('','Monto del trabajo: '+fmtR(num(t.total),m));if(t.retencion)L.push('Retención 4ta categoría (8 %): -'+fmtR(retT(t),m),'Neto a pagar: '+fmtR(r2(num(t.total)-retT(t)),m));
  const rb=(t.gastos||[]).filter(g=>g.reemb);if(rb.length){L.push('Gastos a reembolsar:');rb.forEach(g=>L.push(`• ${g.cat||'Gasto'}${g.det?' – '+g.det:''}: ${fmtR(num(g.monto),m)}`));L.push('Total a pagar: '+fmtR(cobrarT(t),m))}
  L.push('','Forma de pago:');cuotas(t).forEach(c=>L.push(`• ${c.concepto}: ${fmtR(c.monto,m)} — ${c.falta<=0.004?'Pagado':'Pendiente '+fmtR(c.falta,m)+(c.vence?' (vence '+fd(c.vence)+')':'')}`));
@@ -1240,6 +1256,7 @@ function dTrabajo(id){
   ${tel&&sal>0&&cuenta(t)?`<a class="btn" href="${esc(waT(t))}" target="_blank" rel="noopener">${ic('wa')}${nx&&nx.tipo==='adelanto'?'Pedir adelanto por WhatsApp':nx&&nx.tipo==='entrega'?'Cobrar por WhatsApp':'Recordar por WhatsApp'}</a>`:''}
   ${['produccion','cotizado'].includes(t.estadoProd)?`<button class="btn" data-a="entregar" data-id="${id}">${ic('check')}Marcar entregado hoy</button>`:''}
   ${e!=='cancelado'&&t.cot&&(t.cot.modo==='modelo'||t.cot.modo==='paquete')?`<button class="btn${e!=='cotizado'&&!(t.contrato&&t.contrato.generado)?' pri':''}" data-a="fContrato" data-id="${id}">${ic('edit')}${t.contrato&&t.contrato.generado?'Contrato':'Hacer contrato'}</button>`:''}
+  ${detalleServicios(t)?`<label class="chk edd"><input type="checkbox" data-a="edDetalle" data-id="${id}"${t.edDetalle?' checked':''}> Incluir el costo de cada servicio en el estado de cuenta</label>`:''}
   <button class="btn" data-a="copiarT" data-id="${id}">${ic('copy')}Copiar estado de cuenta</button><button class="btn" data-a="estadoPdf" data-id="${id}">${ic('gift')}Estado de cuenta PDF</button>
  </div>
  ${c&&c.telefono?'':`<p class="hint">Agrega el celular del cliente para enviarle recordatorios por WhatsApp.</p>`}
@@ -1690,7 +1707,8 @@ async function hacerPdf(tipo,t,p){
   fila('Total del trabajo',fmtR(cobrarT(t),m));const hasta=(t.pagos||[]).filter(x=>(x.fecha||'')<(p.fecha||'')||((x.fecha||'')===(p.fecha||'')&&(t.pagos||[]).indexOf(x)<=(t.pagos||[]).indexOf(p))).reduce((a,x)=>a+num(x.monto),0);
   fila('Pagado a la fecha',fmtR(r2(hasta),m));fila('Saldo pendiente',fmtR(Math.max(0,r2(cobrarT(t)-hasta)),m),{b:1,c:r2(cobrarT(t)-hasta)>0?[156,36,92]:[15,15,15]});
  }else{
-  fila('Monto del trabajo',fmtR(num(t.total),m));if(t.retencion)fila('Retención 4ta categoría (8 %)','- '+fmtR(retT(t),m));const rb=(t.gastos||[]).filter(g=>g.reemb);rb.forEach(g=>fila('Reembolso: '+(g.cat||'Gasto')+(g.det?' - '+g.det:''),fmtR(num(g.monto),m)));fila('Total a pagar',fmtR(cobrarT(t),m),{b:1});
+  if(conDetalle(t)){txt('Detalle del trabajo',M,y,{s:11,b:1});y+=20;detalleServicios(t).forEach(x=>fila(x.c,(x.m<0?'- ':'')+fmtR(Math.abs(x.m),m)));y+=8;linea()}
+  fila('Monto del trabajo',fmtR(num(t.total),m),conDetalle(t)?{b:1}:{});if(t.retencion)fila('Retención 4ta categoría (8 %)','- '+fmtR(retT(t),m));const rb=(t.gastos||[]).filter(g=>g.reemb);rb.forEach(g=>fila('Reembolso: '+(g.cat||'Gasto')+(g.det?' - '+g.det:''),fmtR(num(g.monto),m)));fila('Total a pagar',fmtR(cobrarT(t),m),{b:1});
   y+=8;linea();txt('Forma de pago',M,y,{s:11,b:1});y+=20;
   cuotas(t).filter(q=>q.monto>0).forEach(q=>fila(q.concepto+(q.vence?' ('+fd(q.vence)+')':''),q.falta<=0.004?'Pagado  '+fmtR(q.monto,m):'Pendiente  '+fmtR(q.falta,m),{c:q.falta>0.004?[156,36,92]:[15,15,15]}));
   const ps=(t.pagos||[]).slice().sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||''));
@@ -2995,6 +3013,7 @@ const A={
  foto:(id,b)=>verFoto(id,b.dataset.p),
  borrarPago:(id,b)=>{const p=b.dataset.p;mutT(id,n=>{n.pagos=(n.pagos||[]).filter(x=>x.id!==p)});toast('Pago borrado.')},
  borrarGasto:(id,b)=>{const p=b.dataset.p;const t=S.trabajos.find(x=>x.id===id);const g=t&&(t.gastos||[]).find(x=>x.id===p);if(g&&g.foto)borrarFoto(p);mutT(id,n=>{n.gastos=(n.gastos||[]).filter(x=>x.id!==p)});toast('Gasto borrado.');verT(id)},
+ edDetalle:id=>{mutT(id,x=>{x.edDetalle=!x.edDetalle}).then(()=>verT(id))},
  copiarT:id=>{const t=S.trabajos.find(x=>x.id===id);t&&copiar(textoT(t))},
  copiarC:id=>{const c=cli(id);c&&copiar(textoC(c))},
  nuevoC:()=>fCliente(null),

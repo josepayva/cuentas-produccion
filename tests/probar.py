@@ -913,6 +913,41 @@ async def pago_en_soles(p):
     comprobar(not pg.errores, 'sin errores de JavaScript: ' + '; '.join(pg.errores))
     await b.close()
 
+@prueba
+async def estado_con_detalle(p):
+    import subprocess
+    pdftxt = lambda ruta: ' '.join(subprocess.run(['pdftotext', ruta, '-'], capture_output=True, text=True).stdout.split())
+    b, ctx, pg = await nueva(p, viewport={'width': 1280, 'height': 900})
+    await pg.click('.fab'); await pg.click('#sheet [data-a=nuevoTipo]'); await pg.click('#sheet [data-tipo=__paquete]'); await pg.wait_for_timeout(300)
+    await pg.fill('#ft', 'Paquete Killari'); await pg.fill('#far', 'Agrupación Killari')
+    lista = float(await pg.input_value('#fo'))
+    await pg.fill('#fo', str(int(lista - 500))); await pg.wait_for_timeout(150)
+    await pg.click('#sheet form button[type=submit]'); await pg.wait_for_timeout(700)
+    comprobar(await pg.locator('#sheet [data-a=edDetalle]').count() == 1 and not await pg.is_checked('#sheet [data-a=edDetalle]'), 'el trabajo ofrece incluir el costo de cada servicio (desmarcado)')
+    await pg.evaluate("navigator.clipboard.writeText=t=>{window.__cp=t;return Promise.resolve()}")
+    async def texto():
+        await pg.click('#sheet [data-a=copiarT]'); await pg.wait_for_timeout(150)
+        return (await pg.evaluate("window.__cp")).replace(chr(160), ' ')
+    tx = await texto()
+    comprobar('Detalle del trabajo' not in tx, 'sin marcar, el estado de cuenta queda igual')
+    await pg.click('#sheet [data-a=edDetalle]'); await pg.wait_for_timeout(400)
+    comprobar(await pg.is_checked('#sheet [data-a=edDetalle]'), 'la opción queda guardada en el trabajo')
+    tx = await texto()
+    lineas = [l for l in tx.split(chr(10)) if l.startswith('• ') and ('Videoclip' in l or 'Sesión' in l)]
+    suma = sum(float(l.split('S/ ')[-1].replace(',', '')) for l in lineas)
+    comprobar(len(lineas) == 2 and abs(suma - (lista - 500)) < 0.01 and 'Descuento' not in tx, 'con el descuento oculto, cada servicio lleva su parte y suman el total: ' + str(lineas))
+    await pg.click('#sheet [data-a=fCot]'); await pg.wait_for_timeout(300); await pg.check('#sheet [name=dVer]')
+    await pg.click('#sheet button[name=ir][value=""]'); await pg.wait_for_timeout(500)
+    tx = await texto()
+    comprobar('Descuento por paquete: -S/ 500.00' in tx, 'con el descuento visible, sale el precio de cada servicio y el descuento: ' + tx[tx.find('Detalle'):tx.find('Monto del')])
+    async with pg.expect_download() as dl:
+        await pg.click('#sheet [data-a=estadoPdf]')
+    await (await dl.value).save_as('/tmp/estado-detalle.pdf')
+    tp = pdftxt('/tmp/estado-detalle.pdf')
+    comprobar('Detalle del trabajo' in tp and 'Videoclip' in tp and 'Sesión en vivo' in tp, 'el PDF también trae el detalle')
+    comprobar(not pg.errores, 'sin errores de JavaScript: ' + '; '.join(pg.errores))
+    await b.close()
+
 async def main():
     nombres = sys.argv[1:] or list(PRUEBAS)
     async with async_playwright() as p:

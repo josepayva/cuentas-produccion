@@ -581,3 +581,4 @@ table.desg tr.aho td{color:var(--verde);font-weight:650;text-align:left;border:0
 .sug[hidden]{display:none!important}
 .gmon{display:flex;gap:6px}.gmon select{width:86px!important;flex:none;padding-left:10px;padding-right:4px}.gmon input{flex:1;min-width:0}.gequiv{margin:10px 0 0;font-weight:700;font-size:17px}.geqv{color:var(--mute);font-weight:500;margin-right:6px}#gconv[hidden]{display:none!important}
 .pmon{display:flex;gap:8px;justify-content:center;margin:6px 0 0}.pmon .chip[aria-checked=true]{background:var(--acc,#3b82f6);color:#fff;border-color:transparent}.ptc{display:flex;align-items:center;justify-content:center;gap:8px;margin:2px 0 6px;font-size:14px;color:var(--mute)}.ptc label{margin:0;font-weight:500}.ptc input{width:86px;padding:6px 10px;text-align:center}.ptc #peq{font-weight:700;color:inherit}#ptcw[hidden]{display:none!important}
+.edd{flex-basis:100%;margin:2px 0 4px}
